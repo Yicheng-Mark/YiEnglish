@@ -11,17 +11,16 @@ function normalize(raw) {
     return `${type}${t.translation}`;
   }).join('; ');
 
-  const sentences = (raw.sentences || [])
-    .slice(0, 2)
-    .map(s => ({ en: s.sentence, cn: s.translation }))
-    .filter(s => s.en && s.cn);
+  const phrases = (raw.phrases || [])
+    .map(p => ({ en: p.phrase, cn: p.translation }))
+    .filter(p => p.en && p.cn);
 
   return {
     name: raw.word,
     trans: trans || raw.mean || '',
     uk: raw.uk || '',
     us: raw.us || '',
-    sentences
+    phrases
   };
 }
 
