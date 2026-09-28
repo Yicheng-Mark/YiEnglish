@@ -50,6 +50,7 @@
 - Vitest 默认 node 环境；`vitest.config.js` 故意独立于 `vite.config.js`，DOM 测试在文件顶部加 `// @vitest-environment jsdom`；esbuild jsx automatic 已配，.jsx 测试无需 import React。
 - 改 `src/utils/` 或 `server/` 逻辑时同步维护对应 `.test.js`。
 - 链路回归测试：把已修 bug 编码为用例时，用 `git show <fix-commit>^:<file>` 对照旧代码推演「旧逻辑下该断言必失败」，关键修复在旧代码 worktree 里实跑验证；计时/日期类用例的时钟每用例只取一次或 `vi.setSystemTime` 钉死（二次取真实时钟会引进跨天窗口，见 useReadingStore 教训）。
+- 测试 stub 必须复刻真实组件的 null/空态契约（如 QuizCard 对 null question 返回 null）：异步 setState 提交与派生 effect 之间存在过渡帧，stub 多渲染一个占位元素，findBy* 就可能在过渡帧解析、后续查询扑空。此类 flake 本地 `test:run` 常不复现——CI 的 coverage 插桩拖慢 effect 刷新放大窗口；复现/验证用单文件 `npx vitest run <file> --coverage` 连跑（ReviewQuiz 教训，2026-09-28 曾致部署失败一轮）。
 
 ## 构建注意
 
