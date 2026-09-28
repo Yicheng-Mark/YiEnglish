@@ -46,6 +46,16 @@ export default defineConfig({
       }
     }
   },
+  // 本地验证生产构建（npm run build && vite preview）：preview 不继承 server.proxy，
+  // 不配的话 4173 上登录/取数全部 404，性能实测与回归验证走不通
+  preview: {
+    proxy: {
+      '/api': {
+        target: 'http://localhost:3001',
+        changeOrigin: true,
+      }
+    }
+  },
   build: {
     // 现代产物语法降到 es2020：保留 async/await、?? 、?. 原生支持(Safari14 起原生支持)，
     // 覆盖支持 module 但仍缺部分 ES2021+ API 的 Safari 14–15.3。
