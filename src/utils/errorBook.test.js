@@ -284,3 +284,50 @@ describe('clearErrorBook · 与在途 add 的串行化', () => {
     expect(clearWordBook).toHaveBeenCalledTimes(1) // add 落定后 clear 才发出
   })
 })
+
+describe('name 索引与缓存生命周期（Map 索引回归）', () => {
+  it('删除后重加是新条目 wrongCount=1；清空后重加不复活旧计数', async () => {
+    const { addToErrorBook, removeFromErrorBook, clearErrorBook, getErrorBook } =
+      await import('./errorBook.js')
+    addToErrorBook(WORD)
+    addToErrorBook(WORD)
+    expect(getErrorBook().words[0].wrongCount).toBe(2)
+
+    removeFromErrorBook('apple')
+    expect(getErrorBook().words).toHaveLength(0)
+    addToErrorBook(WORD)
+    // 索引残留旧条目的话，这里会错误地递增幽灵条目得到 3
+    const reAdded = getErrorBook().words
+    expect(reAdded).toHaveLength(1)
+    expect(reAdded[0].wrongCount).toBe(1)
+
+    addToErrorBook(WORD)
+    expect(getErrorBook().words[0].wrongCount).toBe(2)
+    clearErrorBook()
+    expect(getErrorBook().words).toHaveLength(0)
+    addToErrorBook(WORD)
+    // clear 后索引未清的话，重加会命中已清条目
+    const afterClear = getErrorBook().words
+    expect(afterClear).toHaveLength(1)
+    expect(afterClear[0].wrongCount).toBe(1)
+  })
+
+  it('服务端下拉覆盖后索引指向新条目：重加递增的是新对象', async () => {
+    vi.useFakeTimers()
+    try {
+      const { addToErrorBook, syncErrorBookFromServer, getErrorBook } =
+        await import('./errorBook.js')
+      fetchWordBook.mockResolvedValue({
+        words: [{ name: 'apple', trans: ['[n] 服务器释义'], wrongCount: 7 }],
+      })
+      await syncErrorBookFromServer()
+      addToErrorBook(WORD)
+      const words = getErrorBook().words
+      expect(words).toHaveLength(1)
+      expect(words[0].wrongCount).toBe(8) // 7 + 1，走索引递增而非新 unshift
+      expect(words[0].trans).toEqual(['[n] 苹果'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

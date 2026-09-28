@@ -32,6 +32,18 @@ function ensureCache() {
   } catch {
     _cache = []
   }
+  rebuildNameIndex()
+}
+
+// name → 条目对象索引：打错词热路径 O(1) 查找（原 findIndex/find/some 全表
+// 扫描，错题积累到 2000+ 后每次打错词都要跑一遍）。条目与 _cache 内对象同一
+// 引用，原地修改（wrongCount 递增等）索引自动可见。所有改写 _cache 的入口
+// （ensureCache/remove/clear/reset/syncFromServer）必须同步重建或增删
+let nameIndex = new Map()
+
+function rebuildNameIndex() {
+  nameIndex = new Map()
+  for (const w of _cache) nameIndex.set(w.name, w)
 }
 
 // --- 落盘 debounce ---
@@ -156,7 +168,7 @@ function flushServerSync({ keepalive = false } = {}) {
   pendingSyncDeltas.clear()
   ensureCache()
   for (const word of words) {
-    const entry = _cache.find((w) => w.name === word)
+    const entry = nameIndex.get(word)
     // 词已被删除则跳过，避免把刚删的词同步回去
     if (!entry) continue
     const delta = deltas.get(word) || 1
@@ -182,7 +194,7 @@ function flushServerSync({ keepalive = false } = {}) {
           if (epoch !== syncEpoch) throw e
           // 失败且词仍在错题本中：把增量还回去并定时重试。
           // 不重新武装定时器的话，增量会一直滞留到用户下次打错同一词或页面隐藏
-          if (Array.isArray(_cache) && _cache.some((w) => w.name === word)) {
+          if (Array.isArray(_cache) && nameIndex.has(word)) {
             pendingSyncDeltas.set(word, (pendingSyncDeltas.get(word) || 0) + delta)
             scheduleSyncRetry()
           }
@@ -213,19 +225,19 @@ export function addToErrorBook({ word, trans, notation, dictName }) {
   try {
     ensureCache()
     const migrated = isMigrated()
-    const existingIndex = _cache.findIndex((w) => w.name === word)
-    if (existingIndex !== -1) {
-      _cache[existingIndex].wrongCount = (_cache[existingIndex].wrongCount || 1) + 1
-      _cache[existingIndex].trans = Array.isArray(trans) ? trans : trans ? trans.split('; ') : []
-      _cache[existingIndex].notation = notation || _cache[existingIndex].notation
-      _cache[existingIndex].dictName = dictName || _cache[existingIndex].dictName
-      _cache[existingIndex].lastWrongTime = Date.now()
+    const existing = nameIndex.get(word)
+    if (existing) {
+      existing.wrongCount = (existing.wrongCount || 1) + 1
+      existing.trans = Array.isArray(trans) ? trans : trans ? trans.split('; ') : []
+      existing.notation = notation || existing.notation
+      existing.dictName = dictName || existing.dictName
+      existing.lastWrongTime = Date.now()
       if (migrated) {
         // 挂 2s debounce 批次，不再逐键开 IDB 事务
-        pendingIdbPuts.set(word, _cache[existingIndex])
+        pendingIdbPuts.set(word, existing)
       }
     } else {
-      _cache.unshift({
+      const entry = {
         name: word,
         trans: Array.isArray(trans) ? trans : trans ? trans.split('; ') : [],
         notation: notation || '',
@@ -233,9 +245,11 @@ export function addToErrorBook({ word, trans, notation, dictName }) {
         wrongCount: 1,
         addTime: Date.now(),
         lastWrongTime: Date.now(),
-      })
+      }
+      _cache.unshift(entry)
+      nameIndex.set(word, entry)
       if (migrated) {
-        pendingIdbPuts.set(word, _cache[0])
+        pendingIdbPuts.set(word, entry)
       }
     }
     schedulePersist()
@@ -254,6 +268,7 @@ export function removeFromErrorBook(wordName) {
   try {
     ensureCache()
     _cache = _cache.filter((w) => w.name !== wordName)
+    nameIndex.delete(wordName)
     pendingSyncDeltas.delete(wordName)
     // 先丢弃待写批次中的同词条目，避免 bulk put 迟到把刚删的词写回
     pendingIdbPuts.delete(wordName)
@@ -282,6 +297,7 @@ export function removeFromErrorBook(wordName) {
 export function clearErrorBook() {
   ensureCache()
   _cache = []
+  nameIndex.clear()
   pendingSyncDeltas.clear()
   persistNow()
   if (isMigrated()) {
@@ -309,6 +325,7 @@ export function resetErrorBookCache() {
   // 再断开内存态；服务端增量维持丢弃（登出请求已清 cookie，推了也只会 401）
   if (_cache !== null) persistNow()
   _cache = null
+  nameIndex.clear()
   if (persistTimer) {
     clearTimeout(persistTimer)
     persistTimer = null
@@ -375,6 +392,7 @@ export async function syncErrorBookFromServer() {
     // 迟到的响应不得把旧账号数据写回已断开的内存态并落盘（跨账号污染）
     if (epoch !== syncEpoch) return
     _cache = data.words || []
+    rebuildNameIndex()
     // 服务端数据是权威版本：取消本地待写/待同步，直接覆盖落盘
     pendingSyncDeltas.clear()
     pendingIdbPuts.clear()
