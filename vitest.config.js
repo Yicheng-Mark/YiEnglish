@@ -24,13 +24,13 @@ export default defineConfig({
     ],
     coverage: {
       provider: 'v8',
-      // 阈值随用例增加逐步收紧（2026-09 实测：语句/行 ~22%、函数 ~53%、分支 ~75%）。
+      // 阈值随用例增加逐步收紧（2026-09-28 实测：语句/行 ~53%、函数 ~74%、分支 ~80%）。
       // 各轴留 5pp+ 余量，防止小幅代码增删导致 --coverage 门禁抖动。
       thresholds: {
-        statements: 20,
-        branches: 40,
-        functions: 45,
-        lines: 20,
+        statements: 48,
+        branches: 75,
+        functions: 68,
+        lines: 48,
       },
       include: ['src/**/*.{js,jsx}', 'server/**/*.js'],
       exclude: [
