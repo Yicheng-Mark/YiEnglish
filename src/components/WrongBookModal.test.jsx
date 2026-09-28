@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 // WrongBookModal 组件测试：错题列表渲染（多音标转、错次徽标、词库名）、
-// 两步确认删除（切目标重置 / 2s 超时自动复位）、空态与关闭交互。
+// 虚拟化窗口挂载、两步确认删除（切目标重置 / 2s 超时自动复位）、空态与关闭交互。
 // errorBook util（内存缓存 + localStorage/IDB 落盘链路）mock 掉，只断言组件行为。
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+// jsdom 无布局（同 WordListPanel.test）：行（data-index）打桩 92 = estimateSize、
+// 滚动容器打桩 600，驱动真实 VirtualList 的窗口计算。
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, fireEvent, screen, act } from '@testing-library/react'
 
 const mocks = vi.hoisted(() => ({
@@ -16,6 +18,10 @@ vi.mock('../utils/errorBook.js', () => ({
 }))
 
 import WrongBookModal from './WrongBookModal'
+
+const ITEM_H = 92
+const VIEW_H = 600
+const DESC_HEIGHT = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
 
 const WORDS = [
   { name: 'apple', trans: ['n. 苹果', 'n. 苹果品牌'], wrongCount: 1 },
@@ -39,6 +45,16 @@ beforeEach(() => {
   mocks.getErrorBook.mockReset()
   mocks.removeFromErrorBook.mockReset()
   mocks.getErrorBook.mockReturnValue({ words: WORDS })
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+    configurable: true,
+    get() {
+      return this.hasAttribute && this.hasAttribute('data-index') ? ITEM_H : VIEW_H
+    },
+  })
+})
+
+afterEach(() => {
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', DESC_HEIGHT)
 })
 
 describe('列表渲染', () => {
@@ -62,6 +78,26 @@ describe('列表渲染', () => {
     expect(screen.getByText('暂无错题')).toBeTruthy()
     expect(container.querySelector('.rounded-full').textContent).toBe('0')
     expect(screen.queryByText('开始练习错题')).toBeNull()
+  })
+
+  it('虚拟化：100 错题只挂载可视窗口附近的行，计数徽标仍为全量数', () => {
+    mocks.getErrorBook.mockReturnValue({
+      words: Array.from({ length: 100 }, (_, i) => ({
+        name: `word-${i}`,
+        trans: ['n. 释义'],
+        wrongCount: 1,
+      })),
+    })
+    const { container } = renderModal()
+    expect(screen.getByText('word-0')).toBeTruthy()
+    // 600px 视口 / 92px 行 + overscan 5×2 ≈ 16 行，远端行不挂载
+    expect(screen.queryByText('word-99')).toBeNull()
+    expect(screen.queryByText('word-40')).toBeNull()
+    // 挂载的行数远小于全量
+    const rows = container.querySelectorAll('[data-index]')
+    expect(rows.length).toBeLessThan(25)
+    // 计数徽标是全量数而非窗口数
+    expect(container.querySelector('.rounded-full').textContent).toBe('100')
   })
 })
 
