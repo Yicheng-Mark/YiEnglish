@@ -33,24 +33,31 @@ vi.mock('../utils/audioContext.js', () => ({
   unlockAudio: vi.fn(),
   getAudioContext: vi.fn(() => null),
 }))
-// QuizCard 轻量 stub：暴露题干与各选项的 correct 标记，作为断言与交互入口
+// QuizCard 轻量 stub：暴露题干与各选项的 correct 标记，作为断言与交互入口。
+// null question 返回 null，对齐真实组件契约（QuizCard.jsx 的 if (!question) return null）：
+// words 就位的提交与 useQuiz 出题 effect 之间有一帧 currentQuestion=null 的过渡渲染，
+// stub 若渲染占位 stem，findByTestId('stem') 会在过渡帧解析、随后的选项查询扑空
+// （2026-09-28 CI coverage 插桩下命中，本地 8 连跑复现 1 次）
 vi.mock('../components/QuizCard', () => ({
-  default: ({ question, onAnswer, selectedOption }) => (
-    <div>
-      <div data-testid="stem">{question ? question.stem.name : 'none'}</div>
-      {(question ? question.options : []).map((opt, i) => (
-        <button
-          key={i}
-          data-testid={`opt-${i}`}
-          data-correct={opt.isCorrect ? '1' : '0'}
-          disabled={selectedOption !== null}
-          onClick={() => onAnswer(i)}
-        >
-          {Array.isArray(opt.label) ? opt.label.join(',') : String(opt.label)}
-        </button>
-      ))}
-    </div>
-  ),
+  default: ({ question, onAnswer, selectedOption }) => {
+    if (!question) return null
+    return (
+      <div>
+        <div data-testid="stem">{question.stem.name}</div>
+        {question.options.map((opt, i) => (
+          <button
+            key={i}
+            data-testid={`opt-${i}`}
+            data-correct={opt.isCorrect ? '1' : '0'}
+            disabled={selectedOption !== null}
+            onClick={() => onAnswer(i)}
+          >
+            {Array.isArray(opt.label) ? opt.label.join(',') : String(opt.label)}
+          </button>
+        ))}
+      </div>
+    )
+  },
 }))
 
 import ReviewQuiz from './ReviewQuiz'
