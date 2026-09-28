@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // ResultModal 组件测试：完成弹窗的各模式标题/副标文案、剩余计数驱动的
 // 「继续练习」按钮显隐、统计值渲染与回调触发。
-// 注意：唯一调用方 Typing.jsx 在 isFinished && !hasNextChapter 时才挂载本组件，
-// 但组件自身支持 hasNextChapter 分支，这里直接按 props 驱动覆盖各模式矩阵。
+// 注意：唯一调用方 Typing.jsx 在 isFinished 时挂载本组件（hasNextChapter 决定
+// 「下一章」按钮显隐），这里直接按 props 驱动覆盖各模式矩阵。
 import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent, screen } from '@testing-library/react'
 import ResultModal from './ResultModal'
@@ -114,10 +114,12 @@ describe('复习模式', () => {
     expect(screen.queryByText('返回首页')).toBeNull()
   })
 
-  it('复习完成态不渲染「再复习一次」按钮（触发条件依赖各词本剩余计数）', () => {
-    // ResultModal.jsx:88 继续按钮条件：普通模式恒真；词本/复习模式需某项 remaining>0。
-    // 复习模式下唯一调用方 Typing.jsx 的四项 remaining 恒为 0 → 「再复习一次」不可达。
-    renderModal({ ...BASE, isReviewMode: true })
-    expect(screen.queryByText('再复习一次')).toBeNull()
+  it('复习完成态渲染「再复习一次」并触发回调', () => {
+    // ResultModal.jsx 继续按钮条件：非词本模式（普通章节/复习）恒真；词本模式需
+    // 某项 remaining>0。复习模式重放的二次打分防护在 Typing.jsx（reviewScoredRef）
+    const { props } = renderModal({ ...BASE, isReviewMode: true })
+    fireEvent.click(screen.getByText('再复习一次'))
+    expect(props.onRestart).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('返回词库')).toBeTruthy()
   })
 })

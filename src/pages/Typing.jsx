@@ -49,6 +49,10 @@ export default function Typing() {
   const completedBufferRef = useRef([])
   // 服务端进度上报的失败重试队列（条目带原 dictId/chapterId，见 flushServerProgress）
   const progressRetryRef = useRef([])
+  // 复习模式本 mount 的 SM-2 记分闸门：首遍完成前 false（正常打分），完成后置
+  // true——「再复习一次」重放同一词表时不再对同一批卡二次打分（repetitions/interval
+  // 会被刷高，破坏调度）。重新加载词表（换章/重进）时在加载 effect 里复位
+  const reviewScoredRef = useRef(false)
   const [keyboardActive, setKeyboardActive] = useState(true)
   const keyboardActiveRef = useRef(true)
   const blurTimerRef = useRef(null)
@@ -75,6 +79,7 @@ export default function Typing() {
     setLoading(true)
     setError(null)
     hasJumpedRef.current = false
+    reviewScoredRef.current = false
     loadDictionary(dictId)
       .then((dict) => {
         if (cancelled) return
@@ -154,7 +159,7 @@ export default function Typing() {
     (wordName) => {
       if (isReviewMode) {
         const hadError = lastWordHadErrorRef.current
-        updateReviewCard(wordName, hadError ? 3 : 5)
+        if (!reviewScoredRef.current) updateReviewCard(wordName, hadError ? 3 : 5)
         return
       }
       if (isErrorBookMode || isWordBookMode) return
@@ -241,6 +246,11 @@ export default function Typing() {
     return getFavoriteWordsCount()
   }, [isFavoriteWordBookMode, isFinished])
   /* eslint-enable react-hooks/exhaustive-deps */
+
+  // 复习模式首遍打完即关记分闸门（背景见 reviewScoredRef 声明处注释）
+  useEffect(() => {
+    if (isReviewMode && isFinished) reviewScoredRef.current = true
+  }, [isReviewMode, isFinished])
 
   // 进度刷新副作用 / 收藏（机械抽离自原内联代码，逻辑逐行对应；在 useTyping 之后调用，
   // 以便传入真实的 flushServerProgress / isFinished / currentWord）
@@ -402,9 +412,12 @@ export default function Typing() {
     visibleChapters.some((c) => c.id === Number(chapterId) + 1)
 
   const handleNextChapter = useCallback(() => {
+    // 与 Tab 跳章同款：先冲刷缓冲进度再导航。结算窗「下一章」是中间章完成的
+    // 续章路径（自动跳转 effect 已撤），缓冲兜底职责落在这里
+    flushServerProgress()
     const nextId = Number(chapterId) + 1
     navigate(`/typing/${dictId}/${nextId}`)
-  }, [navigate, dictId, chapterId])
+  }, [navigate, dictId, chapterId, flushServerProgress])
 
   // 桌面端：window 级别 keydown 监听，保持原有逻辑不变
   useEffect(() => {
@@ -549,16 +562,6 @@ export default function Typing() {
     isFavoriteWordBookMode,
     isReviewMode,
   ])
-
-  // 完成章节后延迟跳到下一章，让用户看到"已完成"状态
-  useEffect(() => {
-    if (!isFinished || !hasNextChapter) return
-    flushServerProgress()
-    const timer = setTimeout(() => {
-      navigate(`/typing/${dictId}/${Number(chapterId) + 1}`)
-    }, 1500)
-    return () => clearTimeout(timer)
-  }, [isFinished, hasNextChapter, navigate, dictId, chapterId, flushServerProgress])
 
   const handleDeleteCurrentWord = useCallback(() => {
     if (!currentWord || words.length === 0) return
@@ -1018,7 +1021,7 @@ export default function Typing() {
 
         <StatsPanel stats={stats} keyboardHeight={keyboardHeight} />
 
-        {isFinished && !hasNextChapter && (
+        {isFinished && (
           <ResultModal
             stats={stats}
             onRestart={reset}

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   loadDictionary: vi.fn(),
   saveProgress: vi.fn(),
   removeFromErrorBook: vi.fn(),
+  updateReviewCard: vi.fn(),
 }))
 
 vi.mock('../utils/loadDictionary.js', () => ({ loadDictionary: mocks.loadDictionary }))
@@ -35,7 +36,7 @@ vi.mock('../utils/favoriteWords.js', () => ({
 vi.mock('../utils/localProgress.js', () => ({ saveLocalProgress: vi.fn() }))
 vi.mock('../utils/reviewCards.js', () => ({
   addWordToReview: vi.fn(),
-  updateReviewCard: vi.fn(),
+  updateReviewCard: mocks.updateReviewCard,
 }))
 vi.mock('../dictionaries/meta.js', () => ({ getMeta: vi.fn((id) => ({ name: id })) }))
 
@@ -95,8 +96,16 @@ vi.mock('../contexts/AuthContext.jsx', () => ({
 vi.mock('../components/WordDisplay.jsx', () => ({
   default: ({ word }) => <div>{word ? `WORD:${word.name}` : 'no-word'}</div>,
 }))
+// stub 复刻真实 ResultModal 的按钮显隐契约：仅 hasNextChapter+onNextChapter 齐
+// 备才渲染「下一章」；继续/重练按钮无条件渲染（onRestart 由 Typing 恒传 reset）
 vi.mock('../components/ResultModal.jsx', () => ({
-  default: () => <div>RESULT-MODAL</div>,
+  default: ({ hasNextChapter, onNextChapter, onRestart }) => (
+    <div>
+      RESULT-MODAL
+      {hasNextChapter && onNextChapter && <button onClick={onNextChapter}>next-chapter</button>}
+      {onRestart && <button onClick={onRestart}>restart</button>}
+    </div>
+  ),
 }))
 vi.mock('../components/TypingToolbar.jsx', () => ({
   default: ({ onDeleteCurrentWord }) => (
@@ -156,7 +165,7 @@ describe('Typing 页面 smoke', () => {
     await waitFor(() => expect(screen.getByText('加载失败')).toBeTruthy())
   })
 
-  it('打完一章 → flushServerProgress 恰好触发一次服务端进度上报（有下一章的完成路径）', async () => {
+  it('打完中间章 → 结算窗挂载，点「下一章」先冲刷进度再跳章（恰好上报一次）', async () => {
     mocks.loadDictionary.mockResolvedValue(
       makeDict([
         { id: 1, words: [{ name: 'cat', trans: ['猫'] }] },
@@ -167,15 +176,44 @@ describe('Typing 页面 smoke', () => {
     await waitFor(() => expect(screen.getByText('WORD:cat')).toBeTruthy(), WAIT_ADVANCE)
 
     typeKeys(['c', 'a', 't'])
-    // 完成后（有下一章 → 不弹结算，头部显示已完成），缓冲的 1 个词由完成 effect
-    // 兜底冲刷上报一次
+    // 打完中间章 → 结算窗挂载（hasNextChapter=true → 带「下一章」入口）；
+    // 自动跳转 effect 已撤，缓冲进度等点击时才冲刷
+    await waitFor(() => expect(screen.getByText('RESULT-MODAL')).toBeTruthy(), WAIT_ADVANCE)
+    expect(mocks.saveProgress).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByText('next-chapter'))
     await waitFor(
       () => expect(mocks.saveProgress).toHaveBeenCalledWith('cet4', 1, ['cat']),
       WAIT_ADVANCE
     )
+    // 跳章成功：第 2 章词表渲染、结算窗随 isFinished 重置消失
+    await waitFor(() => expect(screen.getByText('WORD:dog')).toBeTruthy(), WAIT_ADVANCE)
+    expect(screen.queryByText('RESULT-MODAL')).toBeNull()
     // 卸载兜底 flush 时缓冲已空，不再二次上报
     unmount()
     expect(mocks.saveProgress).toHaveBeenCalledTimes(1)
+  })
+
+  it('复习模式「再复习一次」重放同一词表，二次完成不再重复 SM-2 打分', async () => {
+    mocks.loadDictionary.mockResolvedValue(
+      makeDict([{ id: 0, words: [{ name: 'cat', trans: ['猫'] }] }])
+    )
+    renderAt('/typing/review/0')
+    await waitFor(() => expect(screen.getByText('WORD:cat')).toBeTruthy(), WAIT_ADVANCE)
+
+    typeKeys(['c', 'a', 't'])
+    await waitFor(() => expect(screen.getByText('RESULT-MODAL')).toBeTruthy(), WAIT_ADVANCE)
+    expect(mocks.updateReviewCard).toHaveBeenCalledTimes(1)
+    expect(mocks.updateReviewCard).toHaveBeenCalledWith('cat', 5)
+
+    fireEvent.click(screen.getByText('restart')) // 「再复习一次」→ 重放
+    await waitFor(() => expect(screen.getByText('WORD:cat')).toBeTruthy(), WAIT_ADVANCE)
+    expect(screen.queryByText('RESULT-MODAL')).toBeNull()
+
+    typeKeys(['c', 'a', 't'])
+    await waitFor(() => expect(screen.getByText('RESULT-MODAL')).toBeTruthy(), WAIT_ADVANCE)
+    // 重放完成：reviewScoredRef 已关闸，同一批卡不被二次打分（间隔不被刷高）
+    expect(mocks.updateReviewCard).toHaveBeenCalledTimes(1)
   })
 
   it('词本打字中删词 → 词表缩短不越界，自动落到剩余词（A1 删词语义经真实组件链路）', async () => {
