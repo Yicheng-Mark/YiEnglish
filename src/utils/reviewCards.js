@@ -4,7 +4,7 @@ import {
   apiAddReviewCard,
   apiDeleteReviewCard,
 } from '../lib/api-review'
-import { idbPut, idbClear, idbBulkPut, idbDelete } from './idb.js'
+import { idbClear, idbBulkPut, idbDelete } from './idb.js'
 import { buildDictWordMap, getDictWordMapSync } from './dictWordMap.js'
 
 const STORAGE_KEY = 'lingoforge_review_cards'
@@ -103,11 +103,25 @@ function ensureCache() {
 
 // --- 落盘 debounce：内存为唯一数据源（读立即可见），全量 stringify 节流写 ---
 // 打字时每个新词都会走 addWordToReview，若每次都全量 stringify + localStorage.setItem，
-// 复习卡积累后会明显卡顿（见 errorBook.js 同类优化）。IDB 单卡 put 开销小，保持即时。
+// 复习卡积累后会明显卡顿（见 errorBook.js 同类优化）。
 const PERSIST_DEBOUNCE_MS = 2000
 let persistTimer = null
 // 有未落盘变更才写：pagehide/visibilitychange 兜底在无变更时跳过，避免白做一次全量 stringify
 let persistDirty = false
+
+// IDB 写入合批（对齐 errorBook 的 pendingIdbPuts→idbBulkPut 模式）：打字/复习
+// 热路径逐词 idbPut 会排队 IDB 事务，连续完成多词时抖动输入延迟。Map 的 value
+// 是 _cache 内卡片的引用，原地修改后 flush 天然拿到最新值；同一词多次更新只落一条
+const pendingIdbPuts = new Map()
+
+function flushIdbPuts() {
+  if (pendingIdbPuts.size === 0) return
+  const values = Array.from(pendingIdbPuts.values())
+  pendingIdbPuts.clear()
+  idbBulkPut('reviewCards', values).catch((e) =>
+    console.warn('[IDB] reviewCards bulk put failed:', e)
+  )
+}
 
 function writeStorageNow() {
   // _cache === null（登出断开）时不得落盘（照 errorBook 的守卫口径）：
@@ -117,6 +131,8 @@ function writeStorageNow() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ cards: _cache }))
     persistDirty = false
   } catch {}
+  // 与 localStorage 共用同一个 2s debounce 批次
+  flushIdbPuts()
 }
 
 function schedulePersist() {
@@ -169,7 +185,7 @@ export function addWordToReview(wordName, dictId) {
     if (_cache[wordName]) return
     _cache[wordName] = card
     if (isMigrated()) {
-      idbPut('reviewCards', card).catch((e) => console.warn('[IDB] reviewCards put failed:', e))
+      pendingIdbPuts.set(wordName, card)
     }
     schedulePersist()
 
@@ -215,7 +231,7 @@ export function updateReviewCard(wordName, quality) {
 
     // card 是 _cache 内的引用，上面的变更已直接反映到内存
     if (isMigrated()) {
-      idbPut('reviewCards', card).catch((e) => console.warn('[IDB] reviewCards put failed:', e))
+      pendingIdbPuts.set(wordName, card)
     }
     schedulePersist()
 
@@ -246,6 +262,8 @@ export function removeFromReviewCards(wordName) {
     ensureCache()
     if (!_cache[wordName]) return
     delete _cache[wordName]
+    // 先丢弃待写批次中的同词条目，避免 bulk put 迟到把刚删的卡写回
+    pendingIdbPuts.delete(wordName)
     // 删除是破坏性操作，立即落盘避免防抖窗口内进程退出导致复活
     persistNow()
     if (isMigrated()) {
@@ -294,6 +312,8 @@ export function resetReviewCardsCache() {
   if (_cache !== null) persistNow()
   persistDirty = false
   _cache = null
+  // 待写 IDB 批次属于旧会话，丢弃避免迟到的 bulk put 写回新会话
+  pendingIdbPuts.clear()
   serverMutationEpoch++
   serverMutationQueue.clear()
   syncRetryCounts.clear()
@@ -373,6 +393,7 @@ export async function syncReviewCardsFromServer() {
         : {}
     // 服务端数据是权威版本：覆盖内存并取消待写的防抖，直接落盘
     _cache = cards
+    pendingIdbPuts.clear()
     persistNow()
     if (isMigrated()) {
       const items = Object.values(_cache)

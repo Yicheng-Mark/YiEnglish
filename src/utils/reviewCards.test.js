@@ -495,3 +495,42 @@ describe('syncReviewCardsFromServer · 登出竞态守卫', () => {
     })
   })
 })
+
+describe('IDB 写入合批（pendingIdbPuts → idbBulkPut）', () => {
+  it('多词 add/update 防抖到点一次 bulkPut 落最新值，不再逐词 idbPut', async () => {
+    localStorage.setItem(KEY + '_migrated', '1')
+    const { addWordToReview, updateReviewCard } = await import('./reviewCards.js')
+    const idb = await import('./idb.js')
+    idb.idbBulkPut.mockClear()
+
+    addWordToReview('apple', 'cet4')
+    addWordToReview('banana', 'cet4')
+    addWordToReview('cherry', 'cet4')
+    updateReviewCard('apple', 5) // 原地递增：flush 拿到的应是更新后的卡片
+    expect(idb.idbBulkPut).not.toHaveBeenCalled() // 防抖窗口内不写
+
+    await vi.advanceTimersByTimeAsync(2100)
+    expect(idb.idbBulkPut).toHaveBeenCalledTimes(1)
+    const [store, values] = idb.idbBulkPut.mock.calls[0]
+    expect(store).toBe('reviewCards')
+    expect(values.map((v) => v.wordName).sort()).toEqual(['apple', 'banana', 'cherry'])
+    const apple = values.find((v) => v.wordName === 'apple')
+    expect(apple.repetitions).toBe(1)
+    expect(apple.lastQuality).toBe(5)
+  })
+
+  it('删除丢弃待写批次中的同词：立即 flush 不含该词，避免 bulk put 迟到写回', async () => {
+    localStorage.setItem(KEY + '_migrated', '1')
+    const { addWordToReview, removeFromReviewCards } = await import('./reviewCards.js')
+    const idb = await import('./idb.js')
+    idb.idbBulkPut.mockClear()
+
+    addWordToReview('apple', 'cet4')
+    addWordToReview('cherry', 'cet4')
+    removeFromReviewCards('cherry') // persistNow → 立即 flush 待写批次
+
+    expect(idb.idbBulkPut).toHaveBeenCalledTimes(1)
+    const [, values] = idb.idbBulkPut.mock.calls[0]
+    expect(values.map((v) => v.wordName)).toEqual(['apple'])
+  })
+})
