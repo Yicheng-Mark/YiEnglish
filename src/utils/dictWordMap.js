@@ -55,12 +55,19 @@ let wordIndexEpoch = 0
 // 拉取预生成索引。模块级缓存：语料播放器/共享词表/首页搜索/阅读页共享同一次 fetch + parse。
 // 经 /api/dictionaries 认证下发：正式账号拿全量 word-index.json，体验用户由服务端
 // 换发体验版 word-index-trial.json（对前端透明，路径不变）。
-export function loadWordIndex() {
+// fetchInit 透传给底层 fetch：WordIndexWarmer 空闲预热传 { priority: 'low' }，
+// 避免全量 6.5MB 下载挤占弱网下并发抵达的关键请求（实测 Fast 3G 下争抢使并发
+// 词典请求慢 1.8x）；真实消费方不传，保持默认优先级。去重语义：warmer 先起的
+// low 优先级在途请求，后来的消费方直接加入（好过再发一次全量下载）。
+export function loadWordIndex(fetchInit) {
   if (wordIndexCache) return Promise.resolve(wordIndexCache)
   if (wordIndexPending) return wordIndexPending
   const epoch = wordIndexEpoch
   wordIndexPending = (async () => {
-    const res = await fetchWithAuth(`${import.meta.env.BASE_URL}api/dictionaries/word-index.json`)
+    const res = await fetchWithAuth(
+      `${import.meta.env.BASE_URL}api/dictionaries/word-index.json`,
+      fetchInit
+    )
     if (!res.ok) throw new Error(`Failed to load word-index: ${res.status}`)
     const data = await res.json()
     // 登出发生在 await 期间：迟到的响应属于旧会话身份，丢弃

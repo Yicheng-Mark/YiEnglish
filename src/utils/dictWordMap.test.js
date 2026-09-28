@@ -216,3 +216,24 @@ describe('getDictWordMapSync（同步读缓存）', () => {
     expect(getDictWordMapSync()).toBeNull()
   })
 })
+
+describe('loadWordIndex（预热优先级透传）', () => {
+  it('fetchInit 透传给底层 fetch；在途请求去重，后到调用不重发', async () => {
+    const { loadWordIndex } = await import('./dictWordMap.js')
+    mockFetch.mockImplementation((url) =>
+      String(url).includes('word-index.json')
+        ? okResponse(JSON.stringify({ apple: { name: 'apple', dictIds: ['cet4'], trans: [] } }))
+        : Promise.resolve({ ok: false })
+    )
+
+    const warm = loadWordIndex({ priority: 'low' })
+    const consumer = loadWordIndex() // 在途加入（低优先级），不再发第二次全量下载
+    const [byWarm, byConsumer] = await Promise.all([warm, consumer])
+
+    const wiCalls = mockFetch.mock.calls.filter(([u]) => String(u).includes('word-index.json'))
+    expect(wiCalls).toHaveLength(1)
+    expect(wiCalls[0][1]).toMatchObject({ priority: 'low', credentials: 'include' })
+    expect(byWarm).toBe(byConsumer) // 同一份数据实例
+    expect(byWarm.apple.name).toBe('apple')
+  })
+})

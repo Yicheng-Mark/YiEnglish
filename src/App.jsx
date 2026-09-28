@@ -73,7 +73,7 @@ function WordIndexWarmer() {
   const { user } = useAuth()
   useEffect(() => {
     if (!user) return
-    const warm = () => loadWordIndex().catch(() => {})
+    const warm = () => loadWordIndex({ priority: 'low' }).catch(() => {})
     if (typeof requestIdleCallback === 'function') requestIdleCallback(warm)
     else setTimeout(warm, 3000)
   }, [user])
