@@ -59,7 +59,7 @@ function playKeySound(noiseBufferRef) {
     toneGain.connect(ctx.destination)
     osc.start(now)
     osc.stop(now + 0.04)
-  } catch (e) {}
+  } catch {}
 }
 
 function playSound(type) {
@@ -116,7 +116,7 @@ function playSound(type) {
       osc.start(now)
       osc.stop(now + 0.4)
     }
-  } catch (e) {}
+  } catch {}
 }
 
 export default function useTyping(
@@ -177,9 +177,6 @@ export default function useTyping(
 
   // 白噪声 buffer，首次播放时懒创建
   const noiseBufferRef = useRef(null)
-
-  // 跟踪语音合成状态，避免空 cancel()
-  const speakingRef = useRef(false)
 
   // 错字后 300ms 自动清空输入的定时器句柄：
   // 跳词/切章/退格/重打时必须先取消，否则到点会把新上下文里已敲的输入清掉
@@ -322,14 +319,17 @@ export default function useTyping(
   // 音频缓存只在组件卸载时统一清理。不能挂在 [words] 上：删词/重载词表都会触发，
   // 会把正在播放的发音掐断并丢弃全部预加载缓存
   useEffect(() => {
+    // cleanup 时 ref.current 可能已指向新的 Map（严格模式双挂载等场景），
+    // 用挂载时的快照清理，避免清掉后来重建的缓存
+    const cache = audioCacheRef.current
     return () => {
-      audioCacheRef.current.forEach((audio) => {
+      cache.forEach((audio) => {
         try {
           audio.pause()
           audio.currentTime = 0
         } catch {}
       })
-      audioCacheRef.current.clear()
+      cache.clear()
     }
   }, [])
 
@@ -493,7 +493,8 @@ export default function useTyping(
       isErrorBookMode,
       dictName,
       autoRemoveErrorWord,
-      onAutoRemove,
+      // onAutoRemove 不进依赖：回调内经 onAutoRemoveRef 调用（每渲染同步最新值），
+      // 避免父组件回调身份变化导致整个输入回调重建
       clearWrongResetTimer,
     ]
   )

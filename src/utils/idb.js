@@ -25,35 +25,19 @@ export function getIDB() {
       const req = indexedDB.open('lingoforge', 2)
       req.onupgradeneeded = (e) => {
         const db = e.target.result
-        const oldVersion = e.oldVersion
-
-        // 全新安装（oldVersion === 0）：创建所有 store
-        if (oldVersion === 0) {
-          ALL_STORES.forEach((s) => {
-            if (!db.objectStoreNames.contains(s.name)) {
-              const store = db.createObjectStore(s.name, {
-                keyPath: s.keyPath,
-                autoIncrement: s.autoIncrement,
-              })
-              if (s.name === 'errorDetails') {
-                store.createIndex('timestamp', 'timestamp')
-              }
+        // 全新安装与旧版本升级同路：逐个补建缺失的 store（contains 判断天然兼容两种场景，
+        // 原先两个分支逐字节相同，属复制粘贴残留）
+        ALL_STORES.forEach((s) => {
+          if (!db.objectStoreNames.contains(s.name)) {
+            const store = db.createObjectStore(s.name, {
+              keyPath: s.keyPath,
+              autoIncrement: s.autoIncrement,
+            })
+            if (s.name === 'errorDetails') {
+              store.createIndex('timestamp', 'timestamp')
             }
-          })
-        } else {
-          // 从旧版本升级：只创建可能缺失的 store
-          ALL_STORES.forEach((s) => {
-            if (!db.objectStoreNames.contains(s.name)) {
-              const store = db.createObjectStore(s.name, {
-                keyPath: s.keyPath,
-                autoIncrement: s.autoIncrement,
-              })
-              if (s.name === 'errorDetails') {
-                store.createIndex('timestamp', 'timestamp')
-              }
-            }
-          })
-        }
+          }
+        })
       }
       req.onsuccess = () => resolve(req.result)
       req.onerror = () => reject(req.error)

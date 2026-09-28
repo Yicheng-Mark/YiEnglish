@@ -150,6 +150,25 @@ describe('updateReviewCard（标准 SM-2）', () => {
     expect(Number.isFinite(card.nextReview)).toBe(true)
   })
 
+  it('legacy 卡片缺 interval 但 repetitions>=2：不落入 0×EF=0 的永久到期坑（回归：修复前每天到期永不毕业）', async () => {
+    seedCard('stuck', { dictId: 'cet4', repetitions: 5 }) // 无 interval 字段
+    const { updateReviewCard } = await import('./reviewCards.js')
+    updateReviewCard('stuck', 5)
+    await flushDebounce()
+    const card = readCard('stuck')
+    // 修复前：interval 默认 0，repetitions=6 走 0×EF=0 → nextReview=now，且永远回不到 1/6 档
+    expect(card.interval).toBeGreaterThanOrEqual(1)
+    expect(card.nextReview).toBeGreaterThan(Date.now())
+  })
+
+  it('已落库的 interval=0 脏值复习后归位到 >=1（Math.max 兜底）', async () => {
+    seedCard('dirty', matureCard({ interval: 0, repetitions: 3 }))
+    const { updateReviewCard } = await import('./reviewCards.js')
+    updateReviewCard('dirty', 4)
+    await flushDebounce()
+    expect(readCard('dirty').interval).toBeGreaterThanOrEqual(1)
+  })
+
   it('更新后同步上报服务端，携带最新 SM-2 字段', async () => {
     seedCard('apple', matureCard())
     const { updateReviewCard } = await import('./reviewCards.js')
@@ -416,5 +435,63 @@ describe('落盘守卫（回归：登出断开后 pagehide 重新 bootstrap 内�
     )
     expect(writes).toHaveLength(0)
     setItemSpy.mockRestore()
+  })
+})
+
+describe('服务端写失败重试（回归：修复前失败仅告警，离线复习的 SM-2 进度下次登录覆盖时回档）', () => {
+  it('upsert 失败后 10s 重投，成功后停止', async () => {
+    seedCard('apple', matureCard())
+    apiUpsertReviewCards.mockRejectedValueOnce(new Error('network down')).mockResolvedValue()
+    const { updateReviewCard } = await import('./reviewCards.js')
+    updateReviewCard('apple', 5)
+    await vi.advanceTimersByTimeAsync(0) // 首次失败
+    expect(apiUpsertReviewCards).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(10 * 1000) // 重投 → 第 2 次成功
+    expect(apiUpsertReviewCards).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(60 * 1000)
+    expect(apiUpsertReviewCards).toHaveBeenCalledTimes(2)
+  })
+
+  it('登出后不再重投旧会话的失败 mutation（epoch 拦截）', async () => {
+    seedCard('apple', matureCard())
+    apiUpsertReviewCards.mockRejectedValue(new Error('network down'))
+    const { updateReviewCard, resetReviewCardsCache } = await import('./reviewCards.js')
+    updateReviewCard('apple', 5)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(apiUpsertReviewCards).toHaveBeenCalledTimes(1)
+
+    resetReviewCardsCache() // 登出
+    await vi.advanceTimersByTimeAsync(60 * 1000)
+    expect(apiUpsertReviewCards).toHaveBeenCalledTimes(1) // 无重试
+  })
+})
+
+describe('syncReviewCardsFromServer · 登出竞态守卫', () => {
+  it('登出发生在下拉在途时：迟到的响应不写回内存态/不落盘（跨账号污染防线）', async () => {
+    let resolveFetch
+    apiFetchReviewCards.mockReturnValueOnce(
+      new Promise((r) => {
+        resolveFetch = r
+      })
+    )
+    const { syncReviewCardsFromServer, resetReviewCardsCache } = await import('./reviewCards.js')
+
+    const p = syncReviewCardsFromServer()
+    resetReviewCardsCache() // 登出：断开内存态
+    resolveFetch({ cards: { ghost: { dictId: 'cet4' } } })
+    await p
+
+    // 修复前：迟到的响应把旧账号卡片写回 _cache 并 persistNow 落盘。
+    // getCards 非导出，用「后续变更 + 落盘内容」证明内存态未被污染：
+    // 若 ghost 已写回 _cache，这里 flush 出的卡片会带上 ghost
+    expect(localStorage.getItem(KEY)).toBeNull()
+    const { addWordToReview } = await import('./reviewCards.js')
+    addWordToReview('fresh', 'cet4')
+    apiAddReviewCard.mockClear()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(JSON.parse(localStorage.getItem(KEY)).cards).toEqual({
+      fresh: expect.objectContaining({ dictId: 'cet4' }),
+    })
   })
 })

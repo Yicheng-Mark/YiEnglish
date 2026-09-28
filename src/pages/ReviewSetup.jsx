@@ -27,16 +27,22 @@ function ReviewSetup() {
   const [quizExpanded, setQuizExpanded] = useState(false)
 
   useEffect(() => {
-    loadDictionary(bookId).then((data) => {
-      if (data) {
-        const totalWords = data.chapters.reduce((sum, c) => sum + c.words.length, 0)
-        setDictInfo({
-          name: data.name,
-          totalWords,
-          totalChapters: data.totalChapters ?? data.chapters.length,
-        })
-      }
-    })
+    loadDictionary(bookId)
+      .then((data) => {
+        // 形状防御：chapters 缺失（意外数据/空词本）时跳过统计行而非抛错
+        if (data?.chapters) {
+          const totalWords = data.chapters.reduce((sum, c) => sum + (c.words?.length || 0), 0)
+          setDictInfo({
+            name: data.name,
+            totalWords,
+            totalChapters: data.totalChapters ?? data.chapters.length,
+          })
+        }
+      })
+      .catch(() => {
+        // 加载失败静默降级：统计行缺省，打字/测验入口照常，
+        // 真实错误态由下游页面（Typing/ReviewQuiz）呈现
+      })
   }, [bookId])
 
   const dueCount = bookId === 'review' ? getDueReviewCount() : 0

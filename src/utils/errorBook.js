@@ -13,8 +13,14 @@ const STORAGE_KEY = 'typingword_wrong'
 // stringify + localStorage.setItem + POST，错题本积累后会明显卡顿。
 let _cache = null
 
+// 迁移标志是单向置位（idle 迁移完成后写 '1'，会话内不会回退）：
+// 正缓存——读到过 true 就不再碰 localStorage（打错键热路径上每键一次 getItem）；
+// 未迁移时保持现读，迁移一完成立刻可见
+let migratedCache = false
 function isMigrated() {
-  return localStorage.getItem(STORAGE_KEY + '_migrated') === '1'
+  if (migratedCache) return true
+  migratedCache = localStorage.getItem(STORAGE_KEY + '_migrated') === '1'
+  return migratedCache
 }
 
 /** 从 localStorage 加载缓存（迁移后 localStorage 数据仍保留，可做 bootstrap） */
@@ -251,7 +257,11 @@ export function removeFromErrorBook(wordName) {
     pendingSyncDeltas.delete(wordName)
     // 先丢弃待写批次中的同词条目，避免 bulk put 迟到把刚删的词写回
     pendingIdbPuts.delete(wordName)
-    persistNow()
+    // 挂 debounce 而非 persistNow：错题本打字模式自动消除下每完成一词就删一次，
+    // 逐词全量 stringify 会随错题本增大卡顿（与 reading/corpus/favorite 三个词本一致）。
+    // 正常关闭有 pagehide/visibilitychange 兜底 flush；服务端删除即时入队，下次
+    // 登录 syncErrorBookFromServer 拉权威数据自愈
+    schedulePersist()
     if (isMigrated()) {
       idbDelete('errorBook', wordName).catch((e) =>
         console.warn('[IDB] errorBook delete failed:', e)
@@ -278,7 +288,13 @@ export function clearErrorBook() {
     idbClear('errorBook').catch((e) => console.warn('[IDB] errorBook clear failed:', e))
   }
 
-  clearWordBook('error').catch((e) => console.warn('Sync error clear failed:', e))
+  // 整本清空与在途的逐词 add/remove 串行：等当前已排队的 mutation 全部落定后再发
+  // clear，否则 clear（DELETE 全部）先落库、迟到的 add 后落库，被清掉的词会在
+  // 服务端复活，下次登录 sync 又写回本地。清空等待期间新打错的词不受影响——
+  // 它们是 clear 之后的新增，落在 clear 前后都合理
+  Promise.allSettled(Array.from(serverMutationQueue.values()))
+    .then(() => clearWordBook('error'))
+    .catch((e) => console.warn('Sync error clear failed:', e))
 }
 
 export function getErrorBookCount() {
@@ -352,8 +368,12 @@ export function loadErrorBookAsDictionary() {
 }
 
 export async function syncErrorBookFromServer() {
+  const epoch = syncEpoch
   try {
     const data = await fetchWordBook('error')
+    // 登出发生在 await 期间（resetErrorBookCache 已置 _cache=null 并递增 epoch）：
+    // 迟到的响应不得把旧账号数据写回已断开的内存态并落盘（跨账号污染）
+    if (epoch !== syncEpoch) return
     _cache = data.words || []
     // 服务端数据是权威版本：取消本地待写/待同步，直接覆盖落盘
     pendingSyncDeltas.clear()

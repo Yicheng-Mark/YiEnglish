@@ -2,7 +2,7 @@
 // mock 策略与 admin.test.js 相同（require.cache 注入 fake authMiddleware），
 // 数据文件用仓库 public/dictionaries 的真实产物（zhongkao.json 133KB / word-index*.json）。
 
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 const express = require('express')
 const supertest = require('supertest')
 const fs = require('fs')
@@ -37,7 +37,7 @@ const contentRouter = require('./content')
 function makeApp() {
   const app = express()
   app.use('/api/dictionaries', contentRouter)
-  app.use((err, req, res, next) => {
+  app.use((err, req, res, _next) => {
     res.status(err.status || 500).json({ error: err.message || '服务器错误' })
   })
   return app

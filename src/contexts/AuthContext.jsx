@@ -7,6 +7,7 @@ import { resetReviewCardsCache } from '../utils/reviewCards'
 import { resetFavoriteWordsCache } from '../utils/favoriteWords'
 import { resetReadingWordBookCache } from '../utils/readingWordBook'
 import { resetCorpusWordBookCache } from '../utils/corpusWordBook'
+import { resetDictWordMapCache } from '../utils/dictWordMap'
 import { resetLocalProgressCache } from '../utils/localProgress'
 import { syncSettingsFromServer } from '../hooks/useUserConfig'
 import { syncErrorBookFromServer } from '../utils/errorBook'
@@ -40,6 +41,8 @@ function resetAllLocalCaches() {
   resetReadingWordBookCache()
   resetCorpusWordBookCache()
   resetLocalProgressCache()
+  // 词表/合并索引按登录身份下发（体验号裁剪版），登出后一并失效
+  resetDictWordMapCache()
 }
 
 // 登录/会话恢复成功后，并行拉取五个词本的服务端权威数据覆盖本地缓存。

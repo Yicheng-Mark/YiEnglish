@@ -41,6 +41,8 @@ export default function useProgressSync({ flushServerProgress, isFinished, curre
   const [isCurrentWordFavorited, setIsCurrentWordFavorited] = useState(false)
   useEffect(() => {
     setIsCurrentWordFavorited(currentWord ? isInFavoriteWords(currentWord.name) : false)
+    // 刻意收窄到词名：收藏态只随词变化，词对象身份变化（重渲染）无需重查
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentWord?.name])
 
   const handleToggleFavorite = useCallback(

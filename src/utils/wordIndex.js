@@ -31,8 +31,7 @@ export function buildWordIndex(dictionaries) {
           chapterId: chapter.id,
           wordIndex: wordIdx,
           // 清洗音标符号后再拼接，提升搜索命中率
-          searchText:
-            `${word} ${phonetic.replace(/[\/\[\]\ˈ\ˌ]/g, '')} ${definition}`.toLowerCase(),
+          searchText: `${word} ${phonetic.replace(/[/[\]ˈˌ]/g, '')} ${definition}`.toLowerCase(),
         })
       })
     })

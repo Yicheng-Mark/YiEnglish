@@ -137,7 +137,10 @@ export async function parseJsonResponse(res) {
   })
 
   if (!res.ok) {
-    throw new Error(data?.error || `请求失败 (${res.status})`)
+    // 挂上 status 供调用方区分「重试也不会成功的 4xx」与可重试的失败（网络/5xx）
+    const error = new Error(data?.error || `请求失败 (${res.status})`)
+    error.status = res.status
+    throw error
   }
 
   return data

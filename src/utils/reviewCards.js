@@ -21,6 +21,11 @@ const serverMutationQueue = new Map()
 // 会话代号：登出重置后自增，排队中尚未执行的旧会话 mutation 直接丢弃
 let serverMutationEpoch = 0
 
+// 服务端写失败重试参数（见 enqueueServerMutation 失败分支注释）
+const SYNC_RETRY_MS = 10 * 1000
+const SYNC_RETRY_MAX = 3
+const syncRetryCounts = new Map()
+
 function enqueueServerMutation(wordName, mutation, failureMessage) {
   const epoch = serverMutationEpoch
   // 登出重置后仍在排队的 mutation 属于旧会话，跳过执行避免写进新账号
@@ -43,18 +48,37 @@ function enqueueServerMutation(wordName, mutation, failureMessage) {
   serverMutationQueue.set(wordName, current)
   current.then(
     () => {
+      syncRetryCounts.delete(wordName)
       if (serverMutationQueue.get(wordName) === current) serverMutationQueue.delete(wordName)
     },
     (error) => {
       console.warn(failureMessage, error)
       if (serverMutationQueue.get(wordName) === current) serverMutationQueue.delete(wordName)
+      // 失败重投：离线复习的 SM-2 进度若不重试，下次登录 syncReviewCardsFromServer
+      // 用服务端数据覆盖本地后即回档。upsert/delete 服务端幂等，重投安全；
+      // 每词上限 3 次，登出后的失败由 epoch 拦下不重试
+      if (epoch === serverMutationEpoch) {
+        const attempts = syncRetryCounts.get(wordName) || 0
+        if (attempts < SYNC_RETRY_MAX) {
+          syncRetryCounts.set(wordName, attempts + 1)
+          setTimeout(() => {
+            // 重投前复检 epoch：登出后不重投（重投走新 enqueue 会重新捕获当前 epoch）
+            if (epoch !== serverMutationEpoch) return
+            enqueueServerMutation(wordName, mutation, failureMessage)
+          }, SYNC_RETRY_MS)
+        }
+      }
     }
   )
   return current
 }
 
+// 迁移标志单向置位：正缓存——读到 true 后不再碰 localStorage（每词完成的热路径免读）
+let migratedCache = false
 function isMigrated() {
-  return localStorage.getItem(STORAGE_KEY + '_migrated') === '1'
+  if (migratedCache) return true
+  migratedCache = localStorage.getItem(STORAGE_KEY + '_migrated') === '1'
+  return migratedCache
 }
 
 function ensureCache() {
@@ -165,8 +189,9 @@ export function updateReviewCard(wordName, quality) {
     const card = data.cards[wordName]
     if (!card) return
 
-    // legacy 卡片可能缺字段，解构补默认值避免 NaN 扩散
-    let { interval = 0, easeFactor = 2.5, repetitions = 0 } = card
+    // legacy 卡片可能缺字段，解构补默认值避免 NaN 扩散。interval 默认 1 而非 0：
+    // 0 会让 repetitions>=2 的卡走 0*EF=0 → 永远到期（每天出现在到期列表，永不毕业）
+    let { interval = 1, easeFactor = 2.5, repetitions = 0 } = card
 
     if (quality >= 3) {
       repetitions += 1
@@ -174,7 +199,8 @@ export function updateReviewCard(wordName, quality) {
       easeFactor = Math.max(1.3, easeFactor + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02)))
       if (repetitions === 1) interval = 1
       else if (repetitions === 2) interval = 6
-      else interval = Math.round(interval * easeFactor)
+      // Math.max(1, ...)：库存里已落库的 interval=0 脏值不至于再次归零
+      else interval = Math.max(1, Math.round(interval * easeFactor))
     } else {
       repetitions = 0
       interval = 1
@@ -270,6 +296,7 @@ export function resetReviewCardsCache() {
   _cache = null
   serverMutationEpoch++
   serverMutationQueue.clear()
+  syncRetryCounts.clear()
   if (persistTimer) {
     clearTimeout(persistTimer)
     persistTimer = null
@@ -335,8 +362,11 @@ export async function loadReviewAsDictionary() {
 }
 
 export async function syncReviewCardsFromServer() {
+  const epoch = serverMutationEpoch
   try {
     const data = await apiFetchReviewCards()
+    // 登出发生在 await 期间：迟到的响应不得写回已断开的内存态（跨账号污染）
+    if (epoch !== serverMutationEpoch) return
     const cards =
       data && typeof data === 'object' && data.cards && typeof data.cards === 'object'
         ? data.cards

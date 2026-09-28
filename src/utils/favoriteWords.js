@@ -9,8 +9,12 @@ const STORAGE_KEY = 'lingoforge_favorite_words'
 // 会有每词一顿的抖动。
 let _cache = null
 
+// 迁移标志单向置位：正缓存——读到 true 后不再碰 localStorage（打字热路径免读）
+let migratedCache = false
 function isMigrated() {
-  return localStorage.getItem(STORAGE_KEY + '_migrated') === '1'
+  if (migratedCache) return true
+  migratedCache = localStorage.getItem(STORAGE_KEY + '_migrated') === '1'
+  return migratedCache
 }
 
 function ensureCache() {
@@ -81,6 +85,11 @@ const serverMutationQueue = new Map()
 // 不加守卫会用新账号的 cookie 删新账号的同名词
 let serverMutationEpoch = 0
 
+// 服务端写失败重试参数（见 enqueueServerMutation 失败分支注释）
+const SYNC_RETRY_MS = 10 * 1000
+const SYNC_RETRY_MAX = 3
+const syncRetryCounts = new Map()
+
 function enqueueServerMutation(wordName, mutation, failureMessage) {
   const epoch = serverMutationEpoch
   const guarded = () => {
@@ -101,11 +110,28 @@ function enqueueServerMutation(wordName, mutation, failureMessage) {
   serverMutationQueue.set(wordName, current)
   current.then(
     () => {
+      syncRetryCounts.delete(wordName)
       if (serverMutationQueue.get(wordName) === current) serverMutationQueue.delete(wordName)
     },
     (error) => {
       console.warn(failureMessage, error)
       if (serverMutationQueue.get(wordName) === current) serverMutationQueue.delete(wordName)
+      // 失败重投：离线时本地已加词而服务端没有，若不重试，下次登录
+      // syncXxxFromServer 用服务端数据覆盖本地后该词即永久丢失。
+      // add/remove 服务端均为幂等 upsert/DELETE，重投安全；每词上限 3 次
+      //（超过后等用户对该词的下一次自然操作），登出后的失败由 epoch 拦下不重试
+      if (epoch === serverMutationEpoch) {
+        const attempts = syncRetryCounts.get(wordName) || 0
+        if (attempts < SYNC_RETRY_MAX) {
+          syncRetryCounts.set(wordName, attempts + 1)
+          setTimeout(() => {
+            // 重投前复检 epoch：登出后不重投（重投走新 enqueue 会重新捕获
+            // 当前 epoch，仅靠 enqueue 内守卫拦不住旧会话的重试）
+            if (epoch !== serverMutationEpoch) return
+            enqueueServerMutation(wordName, mutation, failureMessage)
+          }, SYNC_RETRY_MS)
+        }
+      }
     }
   )
   return current
@@ -200,6 +226,7 @@ export function resetFavoriteWordsCache() {
     persistTimer = null
   }
   pendingIdbPuts.clear()
+  syncRetryCounts.clear()
 }
 
 const CHAPTER_SIZE = 25
@@ -243,8 +270,11 @@ export function loadFavoriteWordsAsDictionary() {
 }
 
 export async function syncFavoriteWordsFromServer() {
+  const epoch = serverMutationEpoch
   try {
     const data = await fetchWordBook('favorite')
+    // 登出发生在 await 期间：迟到的响应不得写回已断开的内存态（跨账号污染）
+    if (epoch !== serverMutationEpoch) return
     // 服务端数据是权威版本：取消本地待写批次，直接覆盖落盘
     pendingIdbPuts.clear()
     _cache = data.words || []

@@ -39,7 +39,7 @@ beforeEach(() => {
 
 describe('进度刷新副作用', () => {
   it('isFinished → flush', () => {
-    const { result, props, rerender } = renderSync()
+    const { props, rerender } = renderSync()
     rerender({ ...props, isFinished: true })
     expect(props.flushServerProgress).toHaveBeenCalledTimes(1)
   })

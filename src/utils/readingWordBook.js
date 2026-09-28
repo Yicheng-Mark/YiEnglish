@@ -16,8 +16,18 @@ const STORAGE_KEY = 'lingoforge_reading_words'
 // 会有每词一顿的抖动。
 let _cache = null
 
+// 本会话是否已完成一次服务端下拉（sync 成功置 true，登出 reset 置 false）。
+// enrich 的 replaceWordBook 是「整本替换」：仅当缓存确认来自当前账号的服务端权威
+// 数据时才允许上推——登录同步失败/在途时本地 bootstrap 的是这台浏览器上一个账号
+// 残留的 localStorage 数据，此时上推会把别人的词本整本写进当前账号
+let syncedFromServer = false
+
+// 迁移标志单向置位：正缓存——读到 true 后不再碰 localStorage（打字热路径免读）
+let migratedCache = false
 function isMigrated() {
-  return localStorage.getItem(STORAGE_KEY + '_migrated') === '1'
+  if (migratedCache) return true
+  migratedCache = localStorage.getItem(STORAGE_KEY + '_migrated') === '1'
+  return migratedCache
 }
 
 function ensureCache() {
@@ -88,6 +98,11 @@ const serverMutationQueue = new Map()
 // 不加守卫会用新账号的 cookie 删新账号的同名词
 let serverMutationEpoch = 0
 
+// 服务端写失败重试参数（见 enqueueServerMutation 失败分支注释）
+const SYNC_RETRY_MS = 10 * 1000
+const SYNC_RETRY_MAX = 3
+const syncRetryCounts = new Map()
+
 function enqueueServerMutation(wordName, mutation, failureMessage) {
   const epoch = serverMutationEpoch
   const guarded = () => {
@@ -108,11 +123,28 @@ function enqueueServerMutation(wordName, mutation, failureMessage) {
   serverMutationQueue.set(wordName, current)
   current.then(
     () => {
+      syncRetryCounts.delete(wordName)
       if (serverMutationQueue.get(wordName) === current) serverMutationQueue.delete(wordName)
     },
     (error) => {
       console.warn(failureMessage, error)
       if (serverMutationQueue.get(wordName) === current) serverMutationQueue.delete(wordName)
+      // 失败重投：离线时本地已加词而服务端没有，若不重试，下次登录
+      // syncXxxFromServer 用服务端数据覆盖本地后该词即永久丢失。
+      // add/remove 服务端均为幂等 upsert/DELETE，重投安全；每词上限 3 次
+      //（超过后等用户对该词的下一次自然操作），登出后的失败由 epoch 拦下不重试
+      if (epoch === serverMutationEpoch) {
+        const attempts = syncRetryCounts.get(wordName) || 0
+        if (attempts < SYNC_RETRY_MAX) {
+          syncRetryCounts.set(wordName, attempts + 1)
+          setTimeout(() => {
+            // 重投前复检 epoch：登出后不重投（重投走新 enqueue 会重新捕获
+            // 当前 epoch，仅靠 enqueue 内守卫拦不住旧会话的重试）
+            if (epoch !== serverMutationEpoch) return
+            enqueueServerMutation(wordName, mutation, failureMessage)
+          }, SYNC_RETRY_MS)
+        }
+      }
     }
   )
   return current
@@ -171,9 +203,14 @@ export async function enrichReadingWordBook() {
         console.warn('[IDB] readingWords bulkPut failed:', e)
       )
     }
-    replaceWordBook('reading', enriched).catch((e) =>
-      console.warn('Sync enriched reading words failed:', e)
-    )
+    // 登录同步未完成时跳过整本上推：本地缓存的归属未确认（可能是上一账号残留）
+    if (syncedFromServer) {
+      replaceWordBook('reading', enriched).catch((e) =>
+        console.warn('Sync enriched reading words failed:', e)
+      )
+    } else {
+      console.warn('Skip replaceWordBook: 登录同步未完成，本地缓存归属未确认')
+    }
   }
 }
 
@@ -246,6 +283,7 @@ export function getReadingWordBookCount() {
 export function resetReadingWordBookCache() {
   if (_cache !== null) persistNow()
   serverMutationEpoch++
+  syncedFromServer = false
   persistDirty = false
   _cache = null
   if (persistTimer) {
@@ -253,6 +291,7 @@ export function resetReadingWordBookCache() {
     persistTimer = null
   }
   pendingIdbPuts.clear()
+  syncRetryCounts.clear()
 }
 
 const CHAPTER_SIZE = 25
@@ -296,8 +335,12 @@ export function loadReadingWordBookAsDictionary() {
 }
 
 export async function syncReadingWordBookFromServer() {
+  const epoch = serverMutationEpoch
   try {
     const data = await fetchWordBook('reading')
+    // 登出发生在 await 期间：迟到的响应不得写回已断开的内存态（跨账号污染）
+    if (epoch !== serverMutationEpoch) return
+    syncedFromServer = true
     // 服务端数据是权威版本：取消本地待写批次，直接覆盖落盘
     pendingIdbPuts.clear()
     _cache = data.words || []

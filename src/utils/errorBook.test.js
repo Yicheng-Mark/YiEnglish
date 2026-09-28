@@ -145,6 +145,40 @@ describe('errorBook 服务端同步', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(removeWordFromBook).toHaveBeenCalledTimes(1)
     expect(removeWordFromBook).toHaveBeenCalledWith('error', 'apple')
+
+    // 收尾：removeFromErrorBook 现走 2s debounce 落盘，冲掉本实例的 pending persist，
+    // 否则旧实例带着 persistDirty=true 退场，后续用例派发 pagehide 时会把
+    // 本用例的空错题本 {"words":[]} 写进 storage（文件头注释的「pending 清零」约定）
+    await vi.advanceTimersByTimeAsync(2000)
+  })
+})
+
+describe('removeFromErrorBook 落盘 debounce（错题本打字模式自动消除逐词同步全量 stringify 会随库增大卡顿）', () => {
+  it('remove 挂 2s debounce：窗口内不写盘，到点写入且不含该词', async () => {
+    const { addToErrorBook, removeFromErrorBook } = await import('./errorBook')
+    addToErrorBook(WORD)
+    await vi.advanceTimersByTimeAsync(2000) // add 先落盘
+
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem')
+    removeFromErrorBook('apple')
+    expect(setItemSpy).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(2000)
+    const writes = setItemSpy.mock.calls.filter((c) => c[0] === KEY)
+    expect(writes).toHaveLength(1)
+    expect(JSON.parse(writes[0][1]).words).toHaveLength(0)
+    setItemSpy.mockRestore()
+  })
+
+  it('debounce 窗口内 pagehide 兜底立即落盘', async () => {
+    const { addToErrorBook, removeFromErrorBook } = await import('./errorBook')
+    addToErrorBook(WORD)
+    await vi.advanceTimersByTimeAsync(2000)
+
+    removeFromErrorBook('apple')
+    window.dispatchEvent(new Event('pagehide'))
+
+    expect(JSON.parse(localStorage.getItem(KEY)).words).toHaveLength(0)
   })
 })
 
@@ -205,5 +239,48 @@ describe('落盘守卫（回归：登出断开后 pagehide 把 {"words":null} �
     )
     expect(writes).toHaveLength(0)
     setItemSpy.mockRestore()
+  })
+})
+
+describe('syncErrorBookFromServer · 登出竞态守卫', () => {
+  it('登出发生在下拉在途时：迟到的响应不写回内存态/不落盘（跨账号污染防线）', async () => {
+    let resolveFetch
+    fetchWordBook.mockReturnValueOnce(
+      new Promise((r) => {
+        resolveFetch = r
+      })
+    )
+    const { syncErrorBookFromServer, resetErrorBookCache, getErrorBook } =
+      await import('./errorBook')
+
+    const p = syncErrorBookFromServer()
+    resetErrorBookCache() // 登出：断开内存态
+    resolveFetch({ words: [{ name: 'old-account' }] })
+    await p
+
+    // 修复前：迟到的响应把旧账号数据写回 _cache 并 persistNow 落盘
+    expect(getErrorBook().words).toEqual([])
+    expect(localStorage.getItem(KEY)).toBeNull()
+  })
+})
+
+describe('clearErrorBook · 与在途 add 的串行化', () => {
+  it('清空等待在途 add 落定后再发，被清的词不在服务端复活', async () => {
+    let resolveAdd
+    addWordToBook.mockReturnValueOnce(
+      new Promise((r) => {
+        resolveAdd = r
+      })
+    )
+    const { addToErrorBook, clearErrorBook } = await import('./errorBook')
+
+    addToErrorBook(WORD)
+    await vi.advanceTimersByTimeAsync(2000) // flush → add 请求在途
+    clearErrorBook()
+    expect(clearWordBook).not.toHaveBeenCalled() // 先等 add
+
+    resolveAdd({ success: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(clearWordBook).toHaveBeenCalledTimes(1) // add 落定后 clear 才发出
   })
 })

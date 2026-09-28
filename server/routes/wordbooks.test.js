@@ -51,7 +51,7 @@ function makeApp() {
   const app = express()
   app.use(express.json())
   app.use('/api/wordbooks', wordbooksRouter)
-  app.use((err, req, res, next) => {
+  app.use((err, req, res, _next) => {
     res.status(err.status || 500).json({ error: err.message || '服务器错误' })
   })
   return app

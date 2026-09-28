@@ -89,6 +89,9 @@ async function issueTokens(
   // (user_id, device_id) 唯一键上的原子 upsert：同一设备重复登录/续期直接覆盖旧行。
   // 旧实现「先 DELETE 本设备行再 INSERT」存在窗口期，并发登录会产生同设备重复行，
   // 使 COUNT(*) 按行数虚报设备占用导致他人被误 403；覆盖时重置 created_at/last_active_at。
+  // id = LAST_INSERT_ID(id)：走 UPDATE 分支时 MySQL 默认不更新 insertId（返回的是本连接
+  // 上次生成的自增值，连接池场景下是陈旧值甚至 0），调用方的设备驱逐据此排除自身会排错行；
+  // 惯用句式强制把被更新行的 id 写回 LAST_INSERT_ID，两分支的 result.insertId 都可靠
   const db = conn || pool
   const [result] = await db.execute(
     `INSERT INTO refresh_tokens (user_id, token_hash, expires_at, device_id, device_name, ip, last_active_at)
@@ -99,7 +102,8 @@ async function issueTokens(
        device_name = VALUES(device_name),
        ip = VALUES(ip),
        created_at = NOW(),
-       last_active_at = NOW()`,
+       last_active_at = NOW(),
+       id = LAST_INSERT_ID(id)`,
     [
       userId,
       tokenHash,
@@ -119,9 +123,8 @@ async function issueTokens(
   })
   res.cookie(REFRESH_COOKIE, refreshToken, REFRESH_COOKIE_OPTS)
 
-  // 返回本会话行 id：ON DUPLICATE KEY UPDATE 走更新分支时 MySQL 协议里的
-  // insertId 即被更新行的自增 id（新插入时即新行 id），调用方（refresh 的设备
-  // 上限驱逐）据此在 DELETE 排除自身。此前无返回值，向后兼容。
+  // 返回本会话行 id（依赖上面的 id = LAST_INSERT_ID(id)，两分支均可靠），
+  // 调用方（refresh 的设备上限驱逐）据此在 DELETE 排除自身。
   return result.insertId
 }
 

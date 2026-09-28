@@ -8,8 +8,12 @@ const PROGRESS_KEY = 'lf_progress'
 // 变更先改内存（读立即可见），再节流落盘/写 IDB。
 let _cache = null
 
+// 迁移标志单向置位：正缓存——读到 true 后不再碰 localStorage（每词完成的热路径免读）
+let migratedCache = false
 function isMigrated() {
-  return localStorage.getItem(PROGRESS_KEY + '_migrated') === '1'
+  if (migratedCache) return true
+  migratedCache = localStorage.getItem(PROGRESS_KEY + '_migrated') === '1'
+  return migratedCache
 }
 
 function ensureCache() {

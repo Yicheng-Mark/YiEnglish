@@ -97,8 +97,11 @@ export default function useTypingInput({ isFinished, handleInput, hiddenInputRef
       inputValueRef.current = newVal
 
       // 非 ASCII 污染清理：如果追踪值含中文字符（IME 残留），重置输入
-      // 不在合成中才清理，避免干扰正在进行的输入法组合
-      if (!/^[\x00-\x7F]*$/.test(inputValueRef.current) && !isComposingRef.current) {
+      // 不在合成中才清理，避免干扰正在进行的输入法组合。
+      // 用 charCodeAt 判定而非 [\x00-\x7F] 正则（避免正则中的控制字符字面量）
+      const hasNonAscii =
+        newVal.length > 0 && Array.from(newVal).some((ch) => ch.charCodeAt(0) > 0x7f)
+      if (hasNonAscii && !isComposingRef.current) {
         inputValueRef.current = ''
         if (hiddenInputRef.current) hiddenInputRef.current.value = ''
       }
@@ -124,6 +127,12 @@ export default function useTypingInput({ isFinished, handleInput, hiddenInputRef
       // 让 onChange 自然追踪值变化
       isComposingRef.current = false
       justCommittedRef.current = true // 标记提交完成，等待 onChange 隔离
+      // 兜底：部分浏览器/IME 触发 compositionEnd 后不再派发 onChange，标志会一直
+      // 残留并吞掉下一次普通输入的首字母。setTimeout(0) 在正常路径的 onChange
+      //（先于宏任务）消费标志后为空操作，异常路径则清掉未被消费的残留标志
+      setTimeout(() => {
+        justCommittedRef.current = false
+      }, 0)
     },
     [handleCharacterInput]
   )

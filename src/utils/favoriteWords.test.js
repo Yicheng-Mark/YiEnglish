@@ -224,3 +224,51 @@ describe('登出断开后的兜底 flush 安全（数据擦除回归）', () => 
     expect(JSON.parse(localStorage.getItem(KEY)).words).toEqual([{ name: 'apple' }])
   })
 })
+
+describe('服务端写失败重试（回归：修复前失败仅告警，离线收藏的词下次登录覆盖时永久丢失）', () => {
+  it('add 失败后 10s 重投，成功后停止', async () => {
+    const m = await loadModule()
+    mocks.addWordToBook.mockRejectedValueOnce(new Error('network down')).mockResolvedValue()
+    m.addToFavoriteWords({ name: 'apple', trans: ['[n] 苹果'] })
+    await vi.advanceTimersByTimeAsync(0) // 首次失败
+    expect(mocks.addWordToBook).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(10 * 1000) // 重投间隔 → 第 2 次成功
+    expect(mocks.addWordToBook).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(60 * 1000)
+    expect(mocks.addWordToBook).toHaveBeenCalledTimes(2)
+  })
+
+  it('登出后不再重投旧会话的失败 mutation（epoch 拦截）', async () => {
+    const m = await loadModule()
+    mocks.addWordToBook.mockRejectedValue(new Error('network down'))
+    m.addToFavoriteWords({ name: 'apple' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.addWordToBook).toHaveBeenCalledTimes(1)
+
+    m.resetFavoriteWordsCache() // 登出
+    await vi.advanceTimersByTimeAsync(60 * 1000)
+    expect(mocks.addWordToBook).toHaveBeenCalledTimes(1) // 无重试
+  })
+})
+
+describe('syncFavoriteWordsFromServer · 登出竞态守卫', () => {
+  it('登出发生在下拉在途时：迟到的响应不写回内存态/不落盘（跨账号污染防线）', async () => {
+    const m = await loadModule()
+    let resolveFetch
+    mocks.fetchWordBook.mockReturnValueOnce(
+      new Promise((r) => {
+        resolveFetch = r
+      })
+    )
+    const p = m.syncFavoriteWordsFromServer()
+
+    m.resetFavoriteWordsCache() // 登出：断开内存态
+    resolveFetch({ words: [{ name: 'old-account' }] })
+    await p
+
+    // 修复前：迟到的响应把旧账号数据写回 _cache 并 persistNow 落盘
+    expect(m.getFavoriteWords().words).toEqual([])
+    expect(localStorage.getItem(KEY)).toBeNull()
+  })
+})

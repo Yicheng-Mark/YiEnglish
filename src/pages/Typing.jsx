@@ -44,7 +44,6 @@ export default function Typing() {
   const [error, setError] = useState(null)
   const [showWrongBook, setShowWrongBook] = useState(false)
   const [isWordListOpen, setIsWordListOpen] = useState(false)
-  const [reloadKey, setReloadKey] = useState(0)
   const hiddenInputRef = useRef(null)
   const hasJumpedRef = useRef(false)
   const completedBufferRef = useRef([])
@@ -108,25 +107,32 @@ export default function Typing() {
     return () => {
       cancelled = true
     }
-  }, [dictId, chapterId, isErrorBookMode, isFavoriteWordBookMode, isReviewMode, reloadKey])
+  }, [dictId, chapterId, isErrorBookMode, isFavoriteWordBookMode, isReviewMode])
 
   const dictName = useMemo(() => getMeta(dictId)?.name || dictId, [dictId])
 
   const flushServerProgress = useCallback(() => {
     if (isErrorBookMode || isWordBookMode || isReviewMode) return
     // 失败重试队列：各条带原章上下文。不能推回共享缓冲——切章后会被下一次
-    // flush 用「当时」的 dictId/chapterId 上报（张冠李戴），词本模式下则永远滞留
+    // flush 用「当时」的 dictId/chapterId 上报（张冠李戴），词本模式下则永远滞留。
+    // 4xx（参数被服务端拒绝，重试永远不会成功）直接丢弃并告警，否则坏条目会
+    // 每次 flush 无限重发；网络/5xx 失败才重新排队
+    const retryOrDrop = (r) => (e) => {
+      if (e && e.status >= 400 && e.status < 500) {
+        console.warn('Progress report rejected, dropping:', r, e?.message)
+        return
+      }
+      progressRetryRef.current.push(r)
+    }
     const retries = progressRetryRef.current.splice(0)
     for (const r of retries) {
-      saveProgress(r.dictId, r.chapterId, r.words).catch(() => {
-        progressRetryRef.current.push(r)
-      })
+      saveProgress(r.dictId, r.chapterId, r.words).catch(retryOrDrop(r))
     }
     const buffered = completedBufferRef.current.splice(0)
     if (buffered.length === 0) return
-    saveProgress(dictId, Number(chapterId), buffered).catch(() => {
-      progressRetryRef.current.push({ dictId, chapterId: Number(chapterId), words: buffered })
-    })
+    saveProgress(dictId, Number(chapterId), buffered).catch(
+      retryOrDrop({ dictId, chapterId: Number(chapterId), words: buffered })
+    )
   }, [isErrorBookMode, isWordBookMode, isReviewMode, dictId, chapterId])
 
   // pagehide/beforeunload 兜底 flush：直接关闭标签页/刷新不触发 React 卸载清理，
@@ -159,6 +165,9 @@ export default function Typing() {
         flushServerProgress()
       }
     },
+    // lastWordHadErrorRef 由下方 useTyping 返回，进本依赖数组会在声明期触发 TDZ
+    //（回调体内读取不受影响）；ref 身份恒稳定，缺依赖无陈旧风险
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [isReviewMode, isErrorBookMode, isWordBookMode, dictId, chapterId, flushServerProgress]
   )
 
@@ -201,33 +210,37 @@ export default function Typing() {
     handleWordComplete,
     handleAutoRemove,
     onErrorTracking,
-    // 换章/重打时 resetKey 变化 → useTyping 走完整重置；同章内删词 resetKey 不变，
+    // 换章时 resetKey 变化 → useTyping 走完整重置；同章内删词 resetKey 不变，
     // 仅凭词表长度判断（保留功能词本打字中删词的语义）
-    `${dictId}:${chapterId}:${reloadKey}`
+    `${dictId}:${chapterId}`
   )
   const addTypingSeconds = getReadingStoreActions().addTypingSeconds
   const typingAccumulatedRef = useRef(0)
   const lastFlushRef = useRef(0)
 
+  // isFinished 是承重依赖：计数值只在打完（ResultModal 渲染）时被消费，翻转恰触发
+  // 重算取到最新值——eslint 因 memo 体内未引用该变量而误报「多余依赖」
+  /* eslint-disable react-hooks/exhaustive-deps */
   const remainingErrorCount = useMemo(() => {
     if (!isErrorBookMode) return 0
     return getErrorBookCount()
-  }, [isErrorBookMode, isFinished, reloadKey])
+  }, [isErrorBookMode, isFinished])
 
   const remainingReadingCount = useMemo(() => {
     if (!isReadingWordBookMode) return 0
     return getReadingWordBookCount()
-  }, [isReadingWordBookMode, isFinished, reloadKey])
+  }, [isReadingWordBookMode, isFinished])
 
   const remainingCorpusCount = useMemo(() => {
     if (!isCorpusWordBookMode) return 0
     return getCorpusWordBookCount()
-  }, [isCorpusWordBookMode, isFinished, reloadKey])
+  }, [isCorpusWordBookMode, isFinished])
 
   const remainingFavoriteCount = useMemo(() => {
     if (!isFavoriteWordBookMode) return 0
     return getFavoriteWordsCount()
-  }, [isFavoriteWordBookMode, isFinished, reloadKey])
+  }, [isFavoriteWordBookMode, isFinished])
+  /* eslint-enable react-hooks/exhaustive-deps */
 
   // 进度刷新副作用 / 收藏（机械抽离自原内联代码，逻辑逐行对应；在 useTyping 之后调用，
   // 以便传入真实的 flushServerProgress / isFinished / currentWord）
@@ -249,7 +262,18 @@ export default function Typing() {
   // 记录单词打字学习时间
   // addTypingSeconds 是模块级稳定引用，避免 studyStore 这类每渲染必变
   // 的对象进依赖数组导致每次按键都拆掉重建 interval
+  const lastStartTimeRef = useRef(null)
   useEffect(() => {
+    // 换章/重打 startTime 重置：上一章的收尾计费已在 cleanup 完成，本章从 0 重新起算。
+    // 不重置的话 lastFlushRef 还带着上一章的累计值（如 120s），本章 elapsed 从 0 数起，
+    // delta 恒为负，新章前 lastFlush 秒的学习时长全部少计。
+    // 仅在 startTime 变化时重置：isFinished 翻转触发的 effect 重跑不能动这两个 ref
+    //（cleanup 已按旧值收尾，重置会导致 finished 分支再补一次全量时长，双计）
+    if (startTime && startTime !== lastStartTimeRef.current) {
+      lastStartTimeRef.current = startTime
+      lastFlushRef.current = 0
+      typingAccumulatedRef.current = 0
+    }
     if (!startTime || isFinished) {
       if (typingAccumulatedRef.current > lastFlushRef.current) {
         const delta = typingAccumulatedRef.current - lastFlushRef.current
@@ -353,6 +377,10 @@ export default function Typing() {
       }, 300)
       return () => clearTimeout(timer)
     }
+    // words.length 只是「已加载」守卫，本 effect 只应在加载完成/移动端形态切换时
+    // 跑一次；若按提示补依赖，词本模式逐词自动删除会反复重挂 300ms 定时器并清空
+    // 进行中的输入——按意图压制
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, isMobile, inputValueRef])
 
   // 同步 keyboardActive 到 ref，避免 setTimeout 闭包 stale
@@ -360,7 +388,11 @@ export default function Typing() {
     keyboardActiveRef.current = keyboardActive
   }, [keyboardActive])
 
-  const visibleChapters = isTrial ? chapters.slice(0, TRIAL_CHAPTER_COUNT) : chapters
+  // useMemo 保持引用稳定：逐键重渲染时 slice 产生新数组会击穿 TypingToolbar 的 memo
+  const visibleChapters = useMemo(
+    () => (isTrial ? chapters.slice(0, TRIAL_CHAPTER_COUNT) : chapters),
+    [chapters, isTrial]
+  )
   const hasNextChapter =
     !isErrorBookMode &&
     !isReadingWordBookMode &&

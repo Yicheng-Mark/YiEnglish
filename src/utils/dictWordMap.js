@@ -48,6 +48,9 @@ let loadingPromise = null
 
 let wordIndexCache = null
 let wordIndexPending = null
+// 会话代号：登出/账号切换时递增，在途的索引请求迟到后不再写缓存
+//（索引经认证下发，体验号拿裁剪版、正式号拿全量，跨账号沿用旧缓存会拿错数据）
+let wordIndexEpoch = 0
 
 // 拉取预生成索引。模块级缓存：语料播放器/共享词表/首页搜索/阅读页共享同一次 fetch + parse。
 // 经 /api/dictionaries 认证下发：正式账号拿全量 word-index.json，体验用户由服务端
@@ -55,10 +58,13 @@ let wordIndexPending = null
 export function loadWordIndex() {
   if (wordIndexCache) return Promise.resolve(wordIndexCache)
   if (wordIndexPending) return wordIndexPending
+  const epoch = wordIndexEpoch
   wordIndexPending = (async () => {
     const res = await fetchWithAuth(`${import.meta.env.BASE_URL}api/dictionaries/word-index.json`)
     if (!res.ok) throw new Error(`Failed to load word-index: ${res.status}`)
     const data = await res.json()
+    // 登出发生在 await 期间：迟到的响应属于旧会话身份，丢弃
+    if (epoch !== wordIndexEpoch) throw new Error('word-index aborted by session reset')
     // 形状校验：必须是普通对象。404 页面 HTML / 意外 JSON / 空数组都在这里失败 → 走 fallback
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
       throw new Error('word-index.json 结构非法')
@@ -150,4 +156,13 @@ export function buildDictWordMap() {
 // 未就位时调用方按无缓存口径处理（等同历史行为）。
 export function getDictWordMapSync() {
   return dictWordMap
+}
+
+// 登出/账号切换时清空词表与索引缓存：索引与词典均经认证下发，跨账号沿用
+// 旧缓存会把上一个账号（如体验号裁剪版）的数据喂给新会话。下次使用时重新拉取
+export function resetDictWordMapCache() {
+  wordIndexEpoch++
+  dictWordMap = null
+  wordIndexCache = null
+  wordIndexPending = null
 }

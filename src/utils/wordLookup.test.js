@@ -51,6 +51,13 @@ describe('findWordInMap', () => {
     ['bigger', 'big'], // -er + 去双写
     ['easier', 'easy'], // -ier → -y
     ['biggest', 'big'], // -est + 去双写
+    ['knives', 'knife'], // -ves → -fe
+    ['wives', 'wife'], // -ves → -fe
+    ['leaves', 'leaf'], // -ves → -f
+    ['halves', 'half'], // -ves → -f
+    ['wolves', 'wolf'], // -ves → -f
+    ['women', 'woman'], // -men → -man
+    ['firemen', 'fireman'], // -men → -man
   ])('%s → %s', (inflected, base) => {
     const map = makeMap([base])
     expect(findWordInMap(inflected, map).name).toBe(base)

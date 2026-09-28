@@ -131,17 +131,31 @@ describe('loadReadingWordBookAsDictionary · 分章视图', () => {
 })
 
 describe('enrichReadingWordBook · 词典补全', () => {
-  it('缺音标/释义的词被补全 → 落盘并整本同步服务端', async () => {
-    seed([{ name: 'apple' }])
+  it('登录同步后：缺音标/释义的词被补全 → 落盘并整本同步服务端', async () => {
+    mocks.fetchWordBook.mockResolvedValue({ words: [{ name: 'apple' }] })
     mocks.buildDictWordMap.mockResolvedValue(
       new Map([['apple', { usphone: 'ˈæpl', trans: ['[n] 苹果'], notation: 'n.' }]])
     )
     const m = await loadModule()
+    await m.syncReadingWordBookFromServer() // 登录下拉：确立本会话缓存归属
     await m.enrichReadingWordBook()
 
     const saved = JSON.parse(localStorage.getItem(KEY)).words
     expect(saved[0]).toMatchObject({ name: 'apple', usphone: 'ˈæpl', trans: ['[n] 苹果'] })
     expect(mocks.replaceWordBook).toHaveBeenCalledWith('reading', saved)
+  })
+
+  it('登录同步未完成 → 本地照常补全展示，但不整本上推（跨账号污染防线）', async () => {
+    seed([{ name: 'apple' }])
+    mocks.buildDictWordMap.mockResolvedValue(
+      new Map([['apple', { usphone: 'ˈæpl', trans: ['[n] 苹果'] }]])
+    )
+    const m = await loadModule()
+    await m.enrichReadingWordBook()
+
+    const saved = JSON.parse(localStorage.getItem(KEY)).words
+    expect(saved[0]).toMatchObject({ name: 'apple', usphone: 'ˈæpl' }) // 本地补全不受影响
+    expect(mocks.replaceWordBook).not.toHaveBeenCalled() // 归属未确认，禁止上推
   })
 
   it('词典查不到 → 不写盘不同步', async () => {

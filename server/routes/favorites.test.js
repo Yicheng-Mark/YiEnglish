@@ -35,7 +35,7 @@ function makeApp() {
   app.use(express.json())
   app.use(cookieParser())
   app.use('/api/favorites', favoritesRouter)
-  app.use((err, req, res, next) => {
+  app.use((err, req, res, _next) => {
     res.status(err.status || 500).json({ error: err.message || '服务器错误' })
   })
   return app
@@ -122,7 +122,7 @@ describe('POST /api/favorites/toggle', () => {
     const res = await supertest(makeApp()).post('/api/favorites/toggle').send({ dictId: 'cet4' })
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ isFavorite: true })
-    const [sql, params] = mockExecute.mock.calls.find(([sql]) =>
+    const [, params] = mockExecute.mock.calls.find(([sql]) =>
       String(sql).includes('INSERT INTO user_favorite_dicts')
     )
     expect(params).toEqual([USER_ID, 'cet4'])

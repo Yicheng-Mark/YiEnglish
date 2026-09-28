@@ -83,7 +83,7 @@ router.post('/upsert', authMiddleware, async (req, res, next) => {
         c.wordName.trim(),
         typeof c.dictId === 'string' ? c.dictId.slice(0, 50) : '',
         clampTimestamp(toValidDate(c.nextReview)) || new Date(Date.now() + 86400000),
-        clampNum(c.interval, 1, 0, 9999.99),
+        clampNum(c.interval, 1, 1, 9999.99),
         clampNum(c.easeFactor, 2.5, 0, 99.99),
         Math.round(clampNum(c.repetitions, 0, 0, 255)),
         clampTimestamp(toValidDate(c.lastReviewAt)),
