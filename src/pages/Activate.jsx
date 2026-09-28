@@ -40,7 +40,7 @@ export default function Activate() {
 
       sessionStorage.setItem(VALIDATED_CODE_KEY, trimmed)
       navigate('/register', { replace: true })
-    } catch (err) {
+    } catch {
       toast.error('验证失败，请稍后重试')
     } finally {
       setLoading(false)

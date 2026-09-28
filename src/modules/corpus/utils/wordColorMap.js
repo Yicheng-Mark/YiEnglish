@@ -67,17 +67,17 @@ const POS_PATTERNS = [
 // 行内缩写词性标注（无方括号）：匹配以 POS 缩写开头的字符串
 // 顺序关键：vt./vi. 在 v. 前，adj. 在 a. 前
 const INLINE_POS_PATTERNS = [
-  { re: /^\s*v[ti]\s*[.\/&]/i, pos: 'verb' },
-  { re: /^\s*v\s*[.\/&]/i, pos: 'verb' },
-  { re: /^\s*n\s*[.\/&]/i, pos: 'noun' },
-  { re: /^\s*adj\s*[.\/&]/i, pos: 'adjective' },
-  { re: /^\s*a\s*[.\/&]/i, pos: 'adjective' },
-  { re: /^\s*adv\s*[.\/&]/i, pos: 'adverb' },
-  { re: /^\s*ad\s*[.\/&]/i, pos: 'adverb' },
-  { re: /^\s*prep\s*[.\/&]/i, pos: 'preposition' },
-  { re: /^\s*conj\s*[.\/&]/i, pos: 'conjunction' },
-  { re: /^\s*pron\s*[.\/&]/i, pos: 'pronoun' },
-  { re: /^\s*int\s*[.\/&]/i, pos: 'interjection' },
+  { re: /^\s*v[ti]\s*[./&]/i, pos: 'verb' },
+  { re: /^\s*v\s*[./&]/i, pos: 'verb' },
+  { re: /^\s*n\s*[./&]/i, pos: 'noun' },
+  { re: /^\s*adj\s*[./&]/i, pos: 'adjective' },
+  { re: /^\s*a\s*[./&]/i, pos: 'adjective' },
+  { re: /^\s*adv\s*[./&]/i, pos: 'adverb' },
+  { re: /^\s*ad\s*[./&]/i, pos: 'adverb' },
+  { re: /^\s*prep\s*[./&]/i, pos: 'preposition' },
+  { re: /^\s*conj\s*[./&]/i, pos: 'conjunction' },
+  { re: /^\s*pron\s*[./&]/i, pos: 'pronoun' },
+  { re: /^\s*int\s*[./&]/i, pos: 'interjection' },
 ]
 
 export function parsePosFromTrans(trans) {

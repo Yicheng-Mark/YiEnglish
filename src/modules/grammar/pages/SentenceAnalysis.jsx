@@ -118,7 +118,9 @@ function Collapsible({ title, subtitle, children, defaultOpen = false }) {
         <div>
           <span className="text-sm font-semibold text-content dark:text-gray-100">{title}</span>
           {subtitle && (
-            <span className="ml-2 text-xs text-content-tertiary dark:text-gray-400">{subtitle}</span>
+            <span className="ml-2 text-xs text-content-tertiary dark:text-gray-400">
+              {subtitle}
+            </span>
           )}
         </div>
         <ChevronDown
@@ -131,7 +133,7 @@ function Collapsible({ title, subtitle, children, defaultOpen = false }) {
 }
 
 // Example sentence card
-function ExampleCard({ sentence, meaning, highlight, highlightKey }) {
+function ExampleCard({ sentence, meaning, highlight, highlightKey: _highlightKey }) {
   return (
     <div className="bg-gray-50 dark:bg-white/[0.04] rounded-lg p-3 space-y-1">
       {sentence && (
@@ -139,9 +141,7 @@ function ExampleCard({ sentence, meaning, highlight, highlightKey }) {
           {highlight ? highlightText(sentence, highlight) : sentence}
         </p>
       )}
-      {meaning && (
-        <p className="text-xs text-content-tertiary dark:text-gray-400">{meaning}</p>
-      )}
+      {meaning && <p className="text-xs text-content-tertiary dark:text-gray-400">{meaning}</p>}
     </div>
   )
 }
@@ -154,7 +154,9 @@ function highlightText(sentence, keyword) {
   return (
     <>
       {sentence.slice(0, idx)}
-      <span className={`${accent.text} font-semibold`}>{sentence.slice(idx, idx + keyword.length)}</span>
+      <span className={`${accent.text} font-semibold`}>
+        {sentence.slice(idx, idx + keyword.length)}
+      </span>
       {sentence.slice(idx + keyword.length)}
     </>
   )
@@ -203,7 +205,9 @@ export default function SentenceAnalysis() {
 
       {/* Section header */}
       <div className="mb-6">
-        <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium mb-3 ${accent.badge}`}>
+        <div
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium mb-3 ${accent.badge}`}
+        >
           <SectionIcon type={section.icon} className="w-3.5 h-3.5" />
           {section.nameEn}
         </div>
@@ -242,8 +246,16 @@ function ChapterList({ data, navigate }) {
 
       {/* Header */}
       <div className="mb-6">
-        <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium mb-3 ${accent.badge}`}>
-          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+        <div
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium mb-3 ${accent.badge}`}
+        >
+          <svg
+            className="w-3.5 h-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
             <polyline points="14 2 14 8 20 8" />
             <line x1="16" y1="13" x2="8" y2="13" />
@@ -267,10 +279,15 @@ function ChapterList({ data, navigate }) {
         <div className="mb-8 space-y-3">
           {data.overview.components?.length > 0 && (
             <div className="glass-card rounded-xl p-4">
-              <h3 className="text-sm font-semibold text-content dark:text-gray-100 mb-2">核心维度</h3>
+              <h3 className="text-sm font-semibold text-content dark:text-gray-100 mb-2">
+                核心维度
+              </h3>
               <ul className="space-y-1.5">
                 {data.overview.components.map((c, i) => (
-                  <li key={i} className="text-xs text-content-secondary dark:text-gray-300 leading-relaxed pl-3 relative before:content-[''] before:absolute before:left-0 before:top-1.5 before:w-1.5 before:h-1.5 before:rounded-full before:bg-amber-400">
+                  <li
+                    key={i}
+                    className="text-xs text-content-secondary dark:text-gray-300 leading-relaxed pl-3 relative before:content-[''] before:absolute before:left-0 before:top-1.5 before:w-1.5 before:h-1.5 before:rounded-full before:bg-amber-400"
+                  >
                     {c}
                   </li>
                 ))}
@@ -279,10 +296,15 @@ function ChapterList({ data, navigate }) {
           )}
           {data.overview.structures?.length > 0 && (
             <div className="glass-card rounded-xl p-4">
-              <h3 className="text-sm font-semibold text-content dark:text-gray-100 mb-2">基本结构</h3>
+              <h3 className="text-sm font-semibold text-content dark:text-gray-100 mb-2">
+                基本结构
+              </h3>
               <ul className="space-y-1.5">
                 {data.overview.structures.map((s, i) => (
-                  <li key={i} className="text-xs text-content-secondary dark:text-gray-300 leading-relaxed pl-3 relative before:content-[''] before:absolute before:left-0 before:top-1.5 before:w-1.5 before:h-1.5 before:rounded-full before:bg-amber-400">
+                  <li
+                    key={i}
+                    className="text-xs text-content-secondary dark:text-gray-300 leading-relaxed pl-3 relative before:content-[''] before:absolute before:left-0 before:top-1.5 before:w-1.5 before:h-1.5 before:rounded-full before:bg-amber-400"
+                  >
                     {s}
                   </li>
                 ))}
@@ -301,7 +323,9 @@ function ChapterList({ data, navigate }) {
             className={`group relative overflow-hidden rounded-2xl border p-5 text-left transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.98] animate-card-enter ${accent.bg} ${accent.border}`}
             style={{ animationDelay: `${index * 80}ms` }}
           >
-            <div className={`w-11 h-11 rounded-xl ${accent.bg} ${accent.text} flex items-center justify-center mb-3`}>
+            <div
+              className={`w-11 h-11 rounded-xl ${accent.bg} ${accent.text} flex items-center justify-center mb-3`}
+            >
               <SectionIcon type={sec.icon} />
             </div>
             <h3 className={`text-base font-bold ${accent.text} mb-0.5`}>{sec.name}</h3>
@@ -309,10 +333,14 @@ function ChapterList({ data, navigate }) {
             <p className="text-xs text-content-secondary dark:text-gray-300 leading-relaxed mb-2">
               {sec.description}
             </p>
-            <span className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full ${accent.badge}`}>
+            <span
+              className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full ${accent.badge}`}
+            >
               {sec.count} 项
             </span>
-            <div className={`absolute bottom-4 right-4 w-7 h-7 rounded-full bg-white/60 dark:bg-white/10 flex items-center justify-center ${accent.text} opacity-0 group-hover:opacity-100 transition-opacity`}>
+            <div
+              className={`absolute bottom-4 right-4 w-7 h-7 rounded-full bg-white/60 dark:bg-white/10 flex items-center justify-center ${accent.text} opacity-0 group-hover:opacity-100 transition-opacity`}
+            >
               <ChevronRight className="w-4 h-4" />
             </div>
           </button>
@@ -344,7 +372,9 @@ function SentenceElementsView({ data }) {
               className="w-full flex items-center justify-between px-4 py-3.5 text-left hover:bg-gray-50 dark:hover:bg-white/[0.03] transition-colors"
             >
               <div className="flex items-center gap-3">
-                <span className={`inline-flex items-center justify-center w-8 h-8 rounded-lg text-xs font-bold ${accent.badge}`}>
+                <span
+                  className={`inline-flex items-center justify-center w-8 h-8 rounded-lg text-xs font-bold ${accent.badge}`}
+                >
                   {element.name.charAt(0)}
                 </span>
                 <div>
@@ -376,7 +406,9 @@ function SentenceElementsView({ data }) {
                 {/* Position */}
                 {(element.position || element.positionEn) && (
                   <div className="flex items-center gap-2 text-xs">
-                    <span className={`px-2 py-0.5 rounded-md font-medium ${accent.badge}`}>位置</span>
+                    <span className={`px-2 py-0.5 rounded-md font-medium ${accent.badge}`}>
+                      位置
+                    </span>
                     <span className="text-content-secondary dark:text-gray-300">
                       {element.position}
                     </span>
@@ -396,10 +428,7 @@ function SentenceElementsView({ data }) {
                     </h4>
                     <div className="space-y-2">
                       {element.types.map((t, i) => (
-                        <div
-                          key={i}
-                          className="bg-gray-50 dark:bg-white/[0.04] rounded-lg p-3"
-                        >
+                        <div key={i} className="bg-gray-50 dark:bg-white/[0.04] rounded-lg p-3">
                           <div className="flex items-center gap-2 mb-1">
                             <span className="text-sm font-medium text-content dark:text-gray-100">
                               {t.type}
@@ -437,7 +466,8 @@ function SentenceElementsView({ data }) {
                     </h4>
                     <div className="space-y-2">
                       {element.examples.map((ex, i) => {
-                        const highlightWord = ex[element.id] || ex.subject || ex.predicate || ex.object || null
+                        const highlightWord =
+                          ex[element.id] || ex.subject || ex.predicate || ex.object || null
                         return (
                           <ExampleCard
                             key={i}
@@ -481,8 +511,12 @@ function SimpleListView({ items }) {
               className="w-full flex items-center justify-between px-4 py-3.5 text-left hover:bg-gray-50 dark:hover:bg-white/[0.03] transition-colors"
             >
               <div>
-                <span className="text-sm font-semibold text-content dark:text-gray-100">{item.name}</span>
-                <span className="ml-2 text-xs text-content-tertiary dark:text-gray-400">{item.nameEn}</span>
+                <span className="text-sm font-semibold text-content dark:text-gray-100">
+                  {item.name}
+                </span>
+                <span className="ml-2 text-xs text-content-tertiary dark:text-gray-400">
+                  {item.nameEn}
+                </span>
               </div>
               <ChevronDown
                 className={`w-4 h-4 text-content-tertiary dark:text-gray-400 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
@@ -501,14 +535,22 @@ function SimpleListView({ items }) {
                 )}
                 {item.structure && (
                   <div className="flex items-center gap-2 text-xs">
-                    <span className={`px-2 py-0.5 rounded-md font-medium ${accent.badge}`}>结构</span>
-                    <code className="text-content-secondary dark:text-gray-300">{item.structure}</code>
+                    <span className={`px-2 py-0.5 rounded-md font-medium ${accent.badge}`}>
+                      结构
+                    </span>
+                    <code className="text-content-secondary dark:text-gray-300">
+                      {item.structure}
+                    </code>
                   </div>
                 )}
                 {item.punctuation && (
                   <div className="flex items-center gap-2 text-xs">
-                    <span className={`px-2 py-0.5 rounded-md font-medium ${accent.badge}`}>标点</span>
-                    <span className="text-content-secondary dark:text-gray-300">{item.punctuation}</span>
+                    <span className={`px-2 py-0.5 rounded-md font-medium ${accent.badge}`}>
+                      标点
+                    </span>
+                    <span className="text-content-secondary dark:text-gray-300">
+                      {item.punctuation}
+                    </span>
                   </div>
                 )}
                 {item.examples?.length > 0 && (
@@ -518,22 +560,34 @@ function SimpleListView({ items }) {
                     </h4>
                     <div className="space-y-2">
                       {item.examples.map((ex, i) => (
-                        <ExampleCard
-                          key={i}
-                          sentence={ex.sentence}
-                          meaning={ex.meaning}
-                        />
+                        <ExampleCard key={i} sentence={ex.sentence} meaning={ex.meaning} />
                       ))}
                     </div>
                   </div>
                 )}
                 {/* Render any extra keys dynamically */}
                 {Object.entries(item).map(([key, val]) => {
-                  if (['id', 'name', 'nameEn', 'definition', 'definitionEn', 'structure', 'punctuation', 'examples'].includes(key)) return null
+                  if (
+                    [
+                      'id',
+                      'name',
+                      'nameEn',
+                      'definition',
+                      'definitionEn',
+                      'structure',
+                      'punctuation',
+                      'examples',
+                    ].includes(key)
+                  )
+                    return null
                   if (typeof val === 'string') {
                     return (
                       <div key={key} className="flex items-start gap-2 text-xs">
-                        <span className={`px-2 py-0.5 rounded-md font-medium shrink-0 ${accent.badge}`}>{key}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded-md font-medium shrink-0 ${accent.badge}`}
+                        >
+                          {key}
+                        </span>
                         <span className="text-content-secondary dark:text-gray-300">{val}</span>
                       </div>
                     )
@@ -589,7 +643,10 @@ function ClausesView({ data }) {
                 {clauseGroup.thatVsWhich.points?.length > 0 && (
                   <ul className="space-y-1.5">
                     {clauseGroup.thatVsWhich.points.map((p, j) => (
-                      <li key={j} className="text-xs text-content-secondary dark:text-gray-300 pl-3 relative before:content-[''] before:absolute before:left-0 before:top-1.5 before:w-1.5 before:h-1.5 before:rounded-full before:bg-amber-400">
+                      <li
+                        key={j}
+                        className="text-xs text-content-secondary dark:text-gray-300 pl-3 relative before:content-[''] before:absolute before:left-0 before:top-1.5 before:w-1.5 before:h-1.5 before:rounded-full before:bg-amber-400"
+                      >
                         {p}
                       </li>
                     ))}
@@ -604,7 +661,9 @@ function ClausesView({ data }) {
               <div className="space-y-2">
                 {clauseGroup.prepositionPlacement.map((p, j) => (
                   <div key={j} className="bg-gray-50 dark:bg-white/[0.04] rounded-lg p-3">
-                    <p className="text-xs font-medium text-content dark:text-gray-100 mb-1">{p.pattern}</p>
+                    <p className="text-xs font-medium text-content dark:text-gray-100 mb-1">
+                      {p.pattern}
+                    </p>
                     <p className="text-sm text-content-secondary dark:text-gray-300">{p.example}</p>
                     <p className="text-xs text-content-tertiary dark:text-gray-500">{p.meaning}</p>
                   </div>
@@ -621,14 +680,18 @@ function ClausesView({ data }) {
 function ClauseTypeCard({ type }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className={`border rounded-xl overflow-hidden transition-colors ${open ? 'border-amber-200 dark:border-amber-500/30' : 'border-gray-200 dark:border-white/[0.08]'}`}>
+    <div
+      className={`border rounded-xl overflow-hidden transition-colors ${open ? 'border-amber-200 dark:border-amber-500/30' : 'border-gray-200 dark:border-white/[0.08]'}`}
+    >
       <button
         onClick={() => setOpen((v) => !v)}
         className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-white/[0.03] transition-colors"
       >
         <div>
           <span className="text-sm font-semibold text-content dark:text-gray-100">{type.type}</span>
-          <span className="ml-2 text-xs text-content-tertiary dark:text-gray-400">{type.typeEn}</span>
+          <span className="ml-2 text-xs text-content-tertiary dark:text-gray-400">
+            {type.typeEn}
+          </span>
         </div>
         <ChevronDown
           className={`w-4 h-4 text-content-tertiary dark:text-gray-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
@@ -654,7 +717,9 @@ function ClauseTypeCard({ type }) {
           {type.relativePronouns && (
             <div className="flex items-center gap-2 text-xs">
               <span className={`px-2 py-0.5 rounded-md font-medium ${accent.badge}`}>关系代词</span>
-              <span className="text-content-secondary dark:text-gray-300">{type.relativePronouns}</span>
+              <span className="text-content-secondary dark:text-gray-300">
+                {type.relativePronouns}
+              </span>
             </div>
           )}
           {type.conjunctions && (
@@ -751,12 +816,21 @@ function SpecialPatternSection({ pattern }) {
               {m.examples?.length > 0 && (
                 <div className="space-y-2">
                   {m.examples.map((ex, j) => (
-                    <div key={j} className="bg-white dark:bg-white/[0.03] rounded-lg p-2.5 space-y-1">
+                    <div
+                      key={j}
+                      className="bg-white dark:bg-white/[0.03] rounded-lg p-2.5 space-y-1"
+                    >
                       {ex.original && (
-                        <p className="text-xs text-content-tertiary dark:text-gray-500 line-through">{ex.original}</p>
+                        <p className="text-xs text-content-tertiary dark:text-gray-500 line-through">
+                          {ex.original}
+                        </p>
                       )}
-                      <p className="text-sm text-content-secondary dark:text-gray-300">{ex.emphasized || ex.ellipted}</p>
-                      <p className="text-xs text-content-tertiary dark:text-gray-500">{ex.meaning}</p>
+                      <p className="text-sm text-content-secondary dark:text-gray-300">
+                        {ex.emphasized || ex.ellipted}
+                      </p>
+                      <p className="text-xs text-content-tertiary dark:text-gray-500">
+                        {ex.meaning}
+                      </p>
                     </div>
                   ))}
                 </div>
@@ -791,7 +865,9 @@ function SpecialPatternSection({ pattern }) {
 function SpecialTypeCard({ type }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className={`border rounded-xl overflow-hidden transition-colors ${open ? 'border-amber-200 dark:border-amber-500/30' : 'border-gray-200 dark:border-white/[0.08]'}`}>
+    <div
+      className={`border rounded-xl overflow-hidden transition-colors ${open ? 'border-amber-200 dark:border-amber-500/30' : 'border-gray-200 dark:border-white/[0.08]'}`}
+    >
       <button
         onClick={() => setOpen((v) => !v)}
         className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-white/[0.03] transition-colors"
@@ -799,7 +875,9 @@ function SpecialTypeCard({ type }) {
         <div>
           <span className="text-sm font-semibold text-content dark:text-gray-100">{type.type}</span>
           {type.typeEn && (
-            <span className="ml-2 text-xs text-content-tertiary dark:text-gray-400">{type.typeEn}</span>
+            <span className="ml-2 text-xs text-content-tertiary dark:text-gray-400">
+              {type.typeEn}
+            </span>
           )}
         </div>
         <ChevronDown
@@ -816,14 +894,20 @@ function SpecialTypeCard({ type }) {
             <div className="space-y-2">
               {type.ifClause && (
                 <div className="flex items-start gap-2 text-xs">
-                  <span className={`px-2 py-0.5 rounded-md font-medium shrink-0 ${accent.badge}`}>条件从句</span>
+                  <span className={`px-2 py-0.5 rounded-md font-medium shrink-0 ${accent.badge}`}>
+                    条件从句
+                  </span>
                   <span className="text-content-secondary dark:text-gray-300">{type.ifClause}</span>
                 </div>
               )}
               {type.mainClause && (
                 <div className="flex items-start gap-2 text-xs">
-                  <span className={`px-2 py-0.5 rounded-md font-medium shrink-0 ${accent.badge}`}>主句</span>
-                  <span className="text-content-secondary dark:text-gray-300">{type.mainClause}</span>
+                  <span className={`px-2 py-0.5 rounded-md font-medium shrink-0 ${accent.badge}`}>
+                    主句
+                  </span>
+                  <span className="text-content-secondary dark:text-gray-300">
+                    {type.mainClause}
+                  </span>
                 </div>
               )}
             </div>
@@ -833,13 +917,19 @@ function SpecialTypeCard({ type }) {
             <div className="space-y-3">
               {type.situations.map((s, j) => (
                 <div key={j} className="bg-gray-50 dark:bg-white/[0.04] rounded-lg p-3 space-y-2">
-                  <p className="text-xs font-medium text-content dark:text-gray-100">{s.situation}</p>
+                  <p className="text-xs font-medium text-content dark:text-gray-100">
+                    {s.situation}
+                  </p>
                   {s.examples?.length > 0 && (
                     <div className="space-y-1.5">
                       {s.examples.map((ex, k) => (
                         <div key={k}>
-                          <p className="text-sm text-content-secondary dark:text-gray-300">{ex.sentence}</p>
-                          <p className="text-xs text-content-tertiary dark:text-gray-500">{ex.meaning}</p>
+                          <p className="text-sm text-content-secondary dark:text-gray-300">
+                            {ex.sentence}
+                          </p>
+                          <p className="text-xs text-content-tertiary dark:text-gray-500">
+                            {ex.meaning}
+                          </p>
                         </div>
                       ))}
                     </div>
@@ -858,7 +948,9 @@ function SpecialTypeCard({ type }) {
               {type.examples.map((ex, j) => (
                 <div key={j} className="bg-gray-50 dark:bg-white/[0.04] rounded-lg p-2.5 space-y-1">
                   {ex.original && (
-                    <p className="text-xs text-content-tertiary dark:text-gray-500 line-through">{ex.original}</p>
+                    <p className="text-xs text-content-tertiary dark:text-gray-500 line-through">
+                      {ex.original}
+                    </p>
                   )}
                   <p className="text-sm text-content-secondary dark:text-gray-300">
                     {ex.sentence || ex.emphasized || ex.ellipted}

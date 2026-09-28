@@ -49,8 +49,12 @@ export default function DemoProfile() {
     () => getReadingWordBookCount() + getCorpusWordBookCount() + getErrorBookCount(),
     []
   )
+  // 统计卡取进页快照：useReadingStore 每渲染返回新对象，store 进依赖等于每次重算；
+  // 方法体内读的是模块级活缓存，快照语义（重进页面刷新）符合展示需求
+  /* eslint-disable react-hooks/exhaustive-deps */
   const completedArticles = useMemo(() => store.getCompletedArticleCount(), [])
   const listeningHours = useMemo(() => (store.getTotalListeningSeconds() / 3600).toFixed(1), [])
+  /* eslint-enable react-hooks/exhaustive-deps */
 
   const stats = [
     { label: '单词', value: wordCount, unit: '', Icon: BookMarked },
@@ -90,9 +94,9 @@ export default function DemoProfile() {
         className="grid grid-cols-3 gap-3 mb-4 animate-card-enter"
         style={{ animationDelay: '0.1s' }}
       >
-        {stats.map(({ label, value, unit, Icon }) => (
+        {stats.map(({ label, value, unit, Icon: _Icon }) => (
           <div key={label} className="card p-3 text-center">
-            <Icon className="w-4 h-4 text-primary mx-auto mb-1" />
+            <_Icon className="w-4 h-4 text-primary mx-auto mb-1" />
             <div className="text-lg font-bold text-content dark:text-gray-100">
               {value}
               {unit}

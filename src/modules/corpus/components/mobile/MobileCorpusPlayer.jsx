@@ -20,8 +20,8 @@ const FIXED_TABS = [
   { id: 'vocab', label: '词卡' },
 ]
 
-export default function MobileCorpusPlayer({ video, onBack }) {
-  const { player, mode, setMode, popup, closePopup, saveWord, removeWord } = useCorpusContext()
+export default function MobileCorpusPlayer({ video: _video, onBack }) {
+  const { mode, setMode, popup, closePopup, saveWord, removeWord } = useCorpusContext()
   const [focusMode, setFocusMode] = useState(false)
 
   // Virtual keyboard handling

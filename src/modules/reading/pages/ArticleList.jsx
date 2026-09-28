@@ -64,6 +64,8 @@ export default function ArticleList({ scrollRef }) {
     }, 100)
 
     return () => clearTimeout(timer)
+    // 滚动位置恢复只应在挂载时跑一次；scrollRef 是稳定 ref，进依赖无重跑风险
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -106,7 +108,7 @@ export default function ArticleList({ scrollRef }) {
       scrollRef.current = window.scrollY
       navigate(`/reading/${id}`)
     },
-    [navigate]
+    [navigate, scrollRef]
   )
 
   const handleToggleBookmark = useCallback(

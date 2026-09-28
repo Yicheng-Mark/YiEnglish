@@ -180,23 +180,6 @@ function WordBooks() {
     []
   )
 
-  const getCount = (id) => {
-    switch (id) {
-      case 'review':
-        return counts.reviewTotal
-      case 'error-book':
-        return counts.errorBook
-      case 'reading-word-book':
-        return counts.readingWord
-      case 'corpus-word-book':
-        return counts.corpusWord
-      case 'favorite-words':
-        return counts.favoriteWord
-      default:
-        return 0
-    }
-  }
-
   const getStatus = (id) => {
     switch (id) {
       case 'review':
@@ -272,7 +255,6 @@ function WordBooks() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {WORD_BOOKS.map((book) => {
-            const count = getCount(book.id)
             const status = getStatus(book.id)
             const badge = getBadge(book.id)
             const c = book.colors

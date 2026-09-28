@@ -19,7 +19,7 @@ export function lazyRetry(dynamicImport) {
           // reload 不会立即中断 JS，返回一个永不 resolve 的 Promise 阻止本次抛错
           return new Promise(() => {})
         }
-      } catch (e) {
+      } catch {
         /* ignore */
       }
       throw err

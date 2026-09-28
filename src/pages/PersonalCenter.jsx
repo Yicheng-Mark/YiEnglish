@@ -1,25 +1,10 @@
-import { useState, useRef, useMemo } from 'react'
+import { useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import {
-  BookMarked,
-  BookOpen,
-  Headphones,
-  Target,
-  Palette,
-  ChevronRight,
-  Pencil,
-  X,
-  Camera,
-  ChartColumn,
-} from 'lucide-react'
-import { useReadingStore } from '../modules/reading/hooks/useReadingStore'
+import { Target, Palette, ChevronRight, Pencil, X, Camera, ChartColumn } from 'lucide-react'
 import { useUserConfig } from '../hooks/useUserConfig'
 import { useProfileStore } from '../hooks/useProfileStore'
 import { useAuth } from '../contexts/AuthContext'
-import { getErrorBookCount } from '../utils/errorBook'
-import { getReadingWordBookCount } from '../utils/readingWordBook'
-import { getCorpusWordBookCount } from '../utils/corpusWordBook'
 import { copyText } from '../utils/clipboard'
 // AI 助手已整体归档（2026-09-11）至 D:\AI助手归档，
 // 本页的 import / state / 「AI 伙伴设置」入口与弹窗已随模块一并移除，
@@ -47,7 +32,6 @@ function Modal({ open, onClose, title, children }) {
 
 export default function PersonalCenter() {
   const navigate = useNavigate()
-  const store = useReadingStore()
   const { theme, setTheme } = useUserConfig()
   const profile = useProfileStore()
   const { logout, user } = useAuth()
@@ -59,13 +43,6 @@ export default function PersonalCenter() {
   const [nicknameInput, setNicknameInput] = useState(profile.nickname)
   const [signatureInput, setSignatureInput] = useState(profile.signature)
   const avatarInputRef = useRef(null)
-
-  const wordCount = useMemo(
-    () => getReadingWordBookCount() + getCorpusWordBookCount() + getErrorBookCount(),
-    []
-  )
-  const completedArticles = useMemo(() => store.getCompletedArticleCount(), [])
-  const listeningHours = useMemo(() => (store.getTotalListeningSeconds() / 3600).toFixed(1), [])
 
   async function handleSaveProfile() {
     const trimmed = nicknameInput.trim()
@@ -121,12 +98,6 @@ export default function PersonalCenter() {
   const themeOptions = [
     { key: 'light', label: '明亮', desc: '清新简洁' },
     { key: 'warm', label: '暖色', desc: '温暖舒适' },
-  ]
-
-  const stats = [
-    { label: '单词', value: wordCount, unit: '', Icon: BookMarked },
-    { label: '阅读', value: completedArticles, unit: '篇', Icon: BookOpen },
-    { label: '听力', value: listeningHours, unit: 'h', Icon: Headphones },
   ]
 
   const settingsItems = [

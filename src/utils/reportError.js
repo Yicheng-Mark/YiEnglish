@@ -52,7 +52,7 @@ export function reportClientError(type, error, extra = {}) {
         keepalive: true,
       }).catch(() => {})
     }
-  } catch (_) {
+  } catch {
     // 上报本身绝不能抛错
   }
 }

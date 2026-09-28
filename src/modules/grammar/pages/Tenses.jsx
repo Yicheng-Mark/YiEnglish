@@ -174,7 +174,7 @@ function TenseOverview({ navigate }) {
 /* ------------------------------------------------------------------ */
 /*  Detail View                                                        */
 /* ------------------------------------------------------------------ */
-function TenseDetail({ tense, navigate }) {
+function TenseDetail({ tense }) {
   return (
     <>
       {/* Header */}

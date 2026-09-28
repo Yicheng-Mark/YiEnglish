@@ -4,7 +4,7 @@ import {
   loadReadingWordBookAsDictionary,
 } from '../utils/readingWordBook.js'
 import { getCorpusWordBookCount, loadCorpusWordBookAsDictionary } from '../utils/corpusWordBook.js'
-import { getDueReviewCount, getTotalReviewCount } from '../utils/reviewCards.js'
+import { getDueReviewCount } from '../utils/reviewCards.js'
 
 const warmColors = [
   'warm-coral',
@@ -275,7 +275,6 @@ export const getMeta = (id) => {
   }
   if (id === 'review') {
     const dueCount = getDueReviewCount()
-    const totalCount = getTotalReviewCount()
     return {
       id: 'review',
       name: '复习计划',

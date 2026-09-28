@@ -17,7 +17,7 @@ function dayKey(d) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
-function StatsCard({ label, value, unit, Icon, accent = 'primary' }) {
+function StatsCard({ label, value, unit, Icon: _Icon, accent = 'primary' }) {
   const accentChip =
     accent === 'secondary' ? 'bg-secondary-soft text-secondary' : 'bg-primary/10 text-primary'
   return (
@@ -25,7 +25,7 @@ function StatsCard({ label, value, unit, Icon, accent = 'primary' }) {
       <div className="flex items-start justify-between mb-6">
         <span className="text-sm text-content-secondary dark:text-gray-400">{label}</span>
         <span className={`w-9 h-9 rounded-full flex items-center justify-center ${accentChip}`}>
-          <Icon className="w-[18px] h-[18px]" />
+          <_Icon className="w-[18px] h-[18px]" />
         </span>
       </div>
       <div className="flex items-baseline gap-1">

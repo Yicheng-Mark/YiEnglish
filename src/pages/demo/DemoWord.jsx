@@ -5,14 +5,6 @@ import { getErrorBookCount } from '../../utils/errorBook.js'
 import ErrorBookCard from '../../components/ErrorBookCard'
 import { loadDictionary } from '../../utils/loadDictionary.js'
 
-const tagColors = {
-  'warm-coral': {
-    text: 'text-indigo-600 dark:text-indigo-400',
-    bg: 'bg-indigo-50 dark:bg-indigo-500/10',
-    top: 'bg-indigo-500',
-  },
-}
-
 const juniorDict = dictionaryMeta.find((d) => d.id === 'junior')
 
 export default function DemoWord() {

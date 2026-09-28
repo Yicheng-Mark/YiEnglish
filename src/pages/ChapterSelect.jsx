@@ -1,5 +1,5 @@
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { loadDictionary, getCached } from '../utils/loadDictionary.js'
 import { getMeta } from '../dictionaries/meta.js'
 import { unlockAudio } from '../utils/audioContext.js'
@@ -39,7 +39,7 @@ export default function ChapterSelect() {
         setDict(data)
         setLoading(false)
       })
-      .catch((err) => {
+      .catch(() => {
         if (cancelled) return
         setError('加载失败')
         setLoading(false)

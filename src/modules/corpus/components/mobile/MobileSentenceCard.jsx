@@ -14,9 +14,6 @@ import WordBadge from '../WordBadge.jsx'
 import { getWordRect } from '../../../../utils/wordTokenize.jsx'
 import { playMediaSafe } from '../../../../utils/playMediaSafe.js'
 
-/* ── Swipe direction animation class ── */
-let lastDirection = 'none'
-
 /* ── Dictation mode ── */
 function DictationCard({ current }) {
   const [answer, setAnswer] = useState('')
@@ -238,7 +235,7 @@ const VocabVirtualList = memo(function VocabVirtualList({ words, showPhonetic, o
 })
 
 /* ── Main card component with scrollable list ── */
-function MobileSentenceCardsInner({ focusMode }) {
+function MobileSentenceCardsInner({ focusMode: _focusMode }) {
   const { subtitles, player, posMap, wordMap, settings, handleWordClick, mode, extractedWords } =
     useCorpusContext()
 

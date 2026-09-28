@@ -140,7 +140,7 @@ const DictationRow = memo(function DictationRow({
               )}
             </>
           ) : (
-            <DictationFeedback submission={submission} sub={sub} onReset={() => onReset(sub.id)} />
+            <DictationFeedback submission={submission} onReset={() => onReset(sub.id)} />
           )}
         </div>
       )}
@@ -148,7 +148,7 @@ const DictationRow = memo(function DictationRow({
       {/* 提交后即使切走也保持显示反馈 */}
       {!isFollow && !active && submission && (
         <div className="mt-2" onClick={(e) => e.stopPropagation()}>
-          <DictationFeedback submission={submission} sub={sub} onReset={() => onReset(sub.id)} />
+          <DictationFeedback submission={submission} onReset={() => onReset(sub.id)} />
         </div>
       )}
     </div>
@@ -176,7 +176,8 @@ export default function DictationMode() {
 
   // 稳定回调：配合 memo 行组件，父级重渲染不触发全表行重渲染。
   // onSubmit 由行组件回传当前输入值，避免闭包读到旧的 inputs
-  const handleJump = useCallback((id) => player.jumpToCue(id), [player.jumpToCue])
+  // 依赖 player（稳定 context 对象）而非 player.jumpToCue：调用时取对象上的最新方法
+  const handleJump = useCallback((id) => player.jumpToCue(id), [player])
   const handleInput = useCallback((id, val) => {
     setInputs((p) => ({ ...p, [id]: val }))
   }, [])
@@ -275,7 +276,7 @@ export default function DictationMode() {
   )
 }
 
-function DictationFeedback({ submission, sub, onReset }) {
+function DictationFeedback({ submission, onReset }) {
   const { result, correct, total } = submission
   const accuracy = total === 0 ? 0 : Math.round((correct / total) * 100)
   return (

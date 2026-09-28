@@ -82,6 +82,8 @@ function ReviewQuiz() {
       }
       quiz.handleAnswer(index)
     },
+    // 细粒度依赖优于整体 quiz：对象身份每渲染都变，会击穿子组件 memo
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [bookId, quiz.selectedOption, quiz.isFinished, quiz.currentQuestion, quiz.handleAnswer]
   )
 
@@ -91,6 +93,8 @@ function ReviewQuiz() {
     removeFn(wordName)
     quiz.removeWord(wordName)
     setAllWords((prev) => prev.filter((w) => w.name !== wordName))
+    // 同上：细粒度依赖，避免整体 quiz 身份变化导致回调重建
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [removeFn, quiz.currentQuestion])
 
   const accuracy =

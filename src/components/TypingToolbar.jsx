@@ -29,7 +29,6 @@ const TypingToolbar = memo(function TypingToolbar({
   const navigate = useNavigate()
   const [showChapterMenu, setShowChapterMenu] = useState(false)
   const [showRepeatMenu, setShowRepeatMenu] = useState(false)
-  const currentIndex = chapters.findIndex((c) => c.id === currentChapterId)
 
   const switchChapter = (chapterId) => {
     setShowChapterMenu(false)
