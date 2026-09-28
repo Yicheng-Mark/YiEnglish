@@ -12,6 +12,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext'
 // AI 助手下线（DeepSeek key 无额度），恢复时取消注释本行
 // import { isAIAssistantHidden } from './lib/ai-settings'
 import { migrateFromLocalStorage } from './utils/idb.js'
+import { loadWordIndex } from './utils/dictWordMap.js'
 
 const Home = lazyRetry(() => import('./pages/Home'))
 const WordBooks = lazyRetry(() => import('./pages/WordBooks'))
@@ -61,6 +62,21 @@ function Navigator() {
   const navigate = useNavigate()
   const { setNavigator } = useAuth()
   setNavigator(navigate)
+  return null
+}
+
+// 空闲预热全库合并索引（word-index.json 全量约 6.6MB）：把首页搜索/语料/阅读/复习
+// 首次进入时的 fetch + 主线程 parse 前移到空闲期，避免首个搜索字符或首次查词卡顿。
+// 认证就绪后才触发（未登录 401 白跑）；失败静默——loadWordIndex 不缓存失败，
+// 首个真实消费方会重试
+function WordIndexWarmer() {
+  const { user } = useAuth()
+  useEffect(() => {
+    if (!user) return
+    const warm = () => loadWordIndex().catch(() => {})
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(warm)
+    else setTimeout(warm, 3000)
+  }, [user])
   return null
 }
 
@@ -131,6 +147,7 @@ function App() {
   return (
     <AuthProvider>
       <Navigator />
+      <WordIndexWarmer />
       <Toaster
         position="top-center"
         toastOptions={{
