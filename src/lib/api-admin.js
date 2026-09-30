@@ -59,6 +59,13 @@ export async function updateCode(codeId, body) {
   )
 }
 
+// 复制注册链接后打点（服务端记 link_copied_at，列表徽章展示「已复制 + 时间」）
+export async function markCodeCopied(codeId) {
+  return parseJsonResponse(
+    await apiFetch(`/api/admin/codes/${codeId}/link-copied`, { method: 'POST' })
+  )
+}
+
 export async function fetchAdminAudit(params = {}) {
   return parseJsonResponse(await apiFetch(`/api/admin/audit${qs(params)}`))
 }

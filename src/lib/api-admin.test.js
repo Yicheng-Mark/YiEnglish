@@ -10,6 +10,7 @@ import {
   fetchAdminCodes,
   fetchAdminUsers,
   fetchTotpStatus,
+  markCodeCopied,
   renewSubscription,
   setMaxDevices,
   setupTotp,
@@ -43,6 +44,7 @@ const wrapperCalls = [
   ['fetchAdminCodes', () => fetchAdminCodes()],
   ['createCodes', () => createCodes({ count: 5 })],
   ['updateCode', () => updateCode(9, { active: 0 })],
+  ['markCodeCopied', () => markCodeCopied(9)],
   ['fetchAdminAudit', () => fetchAdminAudit()],
   ['fetchTotpStatus', () => fetchTotpStatus()],
   ['setupTotp', () => setupTotp()],
@@ -111,6 +113,11 @@ describe('admin API 封装', () => {
     expect(fetchMock.mock.calls[1][0]).toBe('/api/admin/codes/9')
     expect(fetchMock.mock.calls[1][1].method).toBe('PATCH')
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ active: 0 })
+
+    fetchMock.mockResolvedValueOnce(makeResponse({ ok: true }))
+    await markCodeCopied(9)
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/admin/codes/9/link-copied')
+    expect(fetchMock.mock.calls[2][1].method).toBe('POST')
   })
 
   it('TOTP 封装：status GET、setup POST 无 body、enable/disable JSON body', async () => {

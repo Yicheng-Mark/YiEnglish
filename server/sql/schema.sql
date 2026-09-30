@@ -26,6 +26,7 @@
 --   migrate_admin_backoffice users.is_admin + admin_audit_log 操作审计 + experience_codes.issued_note 发放备注
 --   migrate_admin_totp      users.totp_secret 管理员两步验证（AES-256-GCM 加密，NULL=未启用）
 --   migrate_admin_totp_replay users.totp_last_counter TOTP 防重放（RFC 6238 §5.2）
+--   migrate_code_link_copied experience_codes.link_copied_at 注册链接复制时间（发放追踪）
 -- ============================================================
 
 CREATE DATABASE IF NOT EXISTS lingoforge
@@ -138,6 +139,7 @@ CREATE TABLE IF NOT EXISTS experience_codes (
   current_uses    INT UNSIGNED   NOT NULL DEFAULT 0,
   trial_hours     SMALLINT UNSIGNED NOT NULL DEFAULT 0    COMMENT 'trial duration in hours',
   issued_note     VARCHAR(255)   NULL DEFAULT NULL COMMENT '发放备注（发给谁/渠道）',
+  link_copied_at  DATETIME       NULL DEFAULT NULL         COMMENT '注册链接最近复制时间（发放追踪）',
   is_active       TINYINT(1)     NOT NULL DEFAULT 1,
   created_at      TIMESTAMP      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   expires_at      TIMESTAMP      NULL DEFAULT NULL         COMMENT 'NULL = never expires',

@@ -25,6 +25,7 @@ import {
   fetchAdminCodes,
   createCodes,
   updateCode,
+  markCodeCopied,
   fetchAdminAudit,
   fetchTotpStatus,
   setupTotp,
@@ -47,6 +48,12 @@ function fmtDateTime(iso) {
   return `${fmtDate(iso)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
+// 已复制徽章用：M-d HH:mm（同一天发的码不用看年份）
+function fmtCopyTime(iso) {
+  const d = new Date(iso)
+  return `${d.getMonth() + 1}-${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
 // 到期徽章：永久 / 已到期 / 7 天内 / 正常
 function ExpiryBadge({ sub }) {
   if (sub === null) return <span className="badge-ok">永久</span>
@@ -66,6 +73,7 @@ const ACTION_LABEL = {
   set_max_devices: '设备上限',
   create_codes: '生成码',
   update_code: '改码',
+  copy_code: '复制链接',
   totp_enable: '开启两步验证',
   totp_disable: '关闭两步验证',
 }
@@ -471,6 +479,11 @@ function CodesTab() {
     }
   }
 
+  // 打点「已复制」：列表先乐观更新徽章，服务端失败只提示不回滚（复制本身已成功）
+  function markCopied(id) {
+    markCodeCopied(id).catch((err) => toast('已复制，但标记失败', { description: err.message }))
+  }
+
   async function handleSaveNote() {
     if (!noteEditing) return
     setBusy(true)
@@ -531,21 +544,33 @@ function CodesTab() {
               </span>
               <button
                 className="btn-ghost text-xs flex items-center gap-1"
-                onClick={() => copyText(generated.codes.join('\n')).then(() => toast('已全部复制'))}
+                onClick={() =>
+                  copyText(generated.codes.map((c) => c.code).join('\n')).then(() =>
+                    toast('已全部复制')
+                  )
+                }
               >
                 <Copy className="w-3.5 h-3.5" /> 复制全部
               </button>
             </div>
             <div className="max-h-40 overflow-y-auto font-mono text-xs leading-6 text-content dark:text-gray-200">
               {generated.codes.map((c) => (
-                <div key={c} className="flex items-center gap-2">
-                  <button className="text-primary hover:underline" onClick={() => copyCodeLink(c)}>
-                    {c}
+                <div key={c.id} className="flex items-center gap-2">
+                  <button
+                    className="text-primary hover:underline"
+                    onClick={() => {
+                      copyCodeLink(c.code)
+                      markCopied(c.id)
+                    }}
+                  >
+                    {c.code}
                   </button>
                 </div>
               ))}
             </div>
-            <p className="text-xs text-content-tertiary mt-2">点击码复制完整注册链接</p>
+            <p className="text-xs text-content-tertiary mt-2">
+              点击码复制完整注册链接（自动标记已复制，列表可见）
+            </p>
           </div>
         )}
       </div>
@@ -626,10 +651,23 @@ function CodesTab() {
                 <button
                   className="p-1 -m-1 rounded-lg hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors"
                   title="复制注册链接"
-                  onClick={() => copyCodeLink(c.code)}
+                  onClick={() => {
+                    copyCodeLink(c.code)
+                    setCodes((prev) =>
+                      prev.map((r) =>
+                        r.id === c.id ? { ...r, linkCopiedAt: new Date().toISOString() } : r
+                      )
+                    )
+                    markCopied(c.id)
+                  }}
                 >
                   <Copy className="w-3.5 h-3.5 text-content-tertiary" />
                 </button>
+                {c.linkCopiedAt && (
+                  <span className="badge-ok" title={fmtDateTime(c.linkCopiedAt)}>
+                    已复制 {fmtCopyTime(c.linkCopiedAt)}
+                  </span>
+                )}
                 <span className="badge-muted">
                   {TIER_LABEL[c.trialHours] || `${c.trialHours}h`}
                 </span>

@@ -340,6 +340,7 @@ describe('GET /api/admin/codes', () => {
     current_uses: 0,
     is_active: 1,
     issued_note: null,
+    link_copied_at: '2026-09-30 10:30:00',
     expires_at: null,
     created_at: '2026-09-18 08:45:15',
     registered_users: 0,
@@ -359,6 +360,8 @@ describe('GET /api/admin/codes', () => {
       trialHours: 8760,
       isActive: true,
       registeredUsers: 0,
+      // 非_iso 串由 new Date 按本地时区解析，两侧同法解析断言（tz 无关）
+      linkCopiedAt: new Date('2026-09-30 10:30:00').toISOString(),
     })
     const listCall = mockExecute.mock.calls.find(([sql]) =>
       String(sql).includes('FROM experience_codes')
@@ -399,10 +402,16 @@ describe('GET /api/admin/codes', () => {
 // =====================================================================
 describe('POST /api/admin/codes', () => {
   function mockInsertOk() {
-    mockConnection.execute.mockResolvedValue([{ affectedRows: 2 }, []])
+    mockConnection.execute.mockImplementation(async (sql, params) => {
+      // 生成后按码回读 id：按入参码串构造行，保持 id↔code 对应
+      if (String(sql).includes('SELECT id, code FROM experience_codes')) {
+        return [params.map((code, i) => ({ id: 101 + i, code })), []]
+      }
+      return [{ affectedRows: 2 }, []]
+    })
   }
 
-  it('生成月卡 2 个 → 201，码形如 lf-XXXXXXXXXXXX，INSERT 占位符走参数', async () => {
+  it('生成月卡 2 个 → 201，返回 [{id, code}]，INSERT 占位符走参数', async () => {
     mockInsertOk()
     const res = await supertest(makeApp())
       .post('/api/admin/codes')
@@ -410,7 +419,8 @@ describe('POST /api/admin/codes', () => {
     expect(res.status).toBe(201)
     expect(res.body.codes).toHaveLength(2)
     for (const c of res.body.codes) {
-      expect(c).toMatch(/^lf-[A-Z2-9]{12}$/) // 去掉易混淆 I/O/0/1 的字母表
+      expect(c.id).toBeGreaterThanOrEqual(101) // 带回读 id（前端打点已复制需要）
+      expect(c.code).toMatch(/^lf-[A-Z2-9]{12}$/) // 去掉易混淆 I/O/0/1 的字母表
     }
     const insertCall = mockConnection.execute.mock.calls.find(
       ([sql]) =>
@@ -421,6 +431,10 @@ describe('POST /api/admin/codes', () => {
     // 参数顺序：code, description, type, max_uses, trial_hours
     expect(insertCall[1].slice(1, 5)).toEqual(['测试批次', 'activation', 1, 720])
     expect(mockConnection.commit).toHaveBeenCalled()
+    const selectCall = mockConnection.execute.mock.calls.find(([sql]) =>
+      String(sql).includes('SELECT id, code FROM experience_codes')
+    )
+    expect(selectCall[1]).toEqual(res.body.codes.map((c) => c.code))
   })
 
   it('trialHours 非 0/720/2160/8760 → 400', async () => {
@@ -471,6 +485,41 @@ describe('PATCH /api/admin/codes/:id', () => {
     const empty = await supertest(makeApp()).patch('/api/admin/codes/11').send({})
     expect(empty.status).toBe(400)
     const gone = await supertest(makeApp()).patch('/api/admin/codes/11').send({ isActive: true })
+    expect(gone.status).toBe(404)
+  })
+})
+
+// =====================================================================
+// POST /api/admin/codes/:id/link-copied（标记注册链接已复制）
+// =====================================================================
+describe('POST /api/admin/codes/:id/link-copied', () => {
+  it('打点 link_copied_at = NOW() + 审计 copy_code', async () => {
+    setExecuteHandlers([
+      { match: ['SELECT is_admin FROM users'], returns: [{ is_admin: 1 }] },
+      { match: ['UPDATE experience_codes'], returns: { affectedRows: 1 } },
+      { match: ['INSERT INTO admin_audit_log'], returns: { affectedRows: 1 } },
+    ])
+    const res = await supertest(makeApp()).post('/api/admin/codes/11/link-copied')
+    expect(res.status).toBe(200)
+    const call = mockExecute.mock.calls.find(([sql]) =>
+      String(sql).includes('UPDATE experience_codes')
+    )
+    expect(String(call[0])).toMatch(/link_copied_at = NOW\(\)/)
+    expect(call[1]).toEqual([11])
+    const auditCall = mockExecute.mock.calls.find(([sql]) =>
+      String(sql).includes('INSERT INTO admin_audit_log')
+    )
+    expect(auditCall[1][1]).toBe('copy_code')
+  })
+
+  it('非法 id → 400；码不存在 → 404', async () => {
+    setExecuteHandlers([
+      { match: ['SELECT is_admin FROM users'], returns: [{ is_admin: 1 }] },
+      { match: ['UPDATE experience_codes'], returns: { affectedRows: 0 } },
+    ])
+    const bad = await supertest(makeApp()).post('/api/admin/codes/abc/link-copied')
+    expect(bad.status).toBe(400)
+    const gone = await supertest(makeApp()).post('/api/admin/codes/11/link-copied')
     expect(gone.status).toBe(404)
   })
 })

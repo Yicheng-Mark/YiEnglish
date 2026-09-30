@@ -222,7 +222,7 @@ router.get('/codes', authMiddleware, requireAdmin, async (req, res, next) => {
 
     const [rows] = await pool.execute(
       `SELECT ec.id, ec.code, ec.description, ec.type, ec.trial_hours, ec.max_uses, ec.current_uses, ec.is_active,
-              ec.issued_note, ec.expires_at, ec.created_at,
+              ec.issued_note, ec.link_copied_at, ec.expires_at, ec.created_at,
               (SELECT COUNT(*) FROM users u WHERE u.activation_code_id = ec.id) AS registered_users
        FROM experience_codes ec ${whereSql} ORDER BY ec.id DESC LIMIT ${pageSize} OFFSET ${offset}`,
       params
@@ -243,6 +243,7 @@ router.get('/codes', authMiddleware, requireAdmin, async (req, res, next) => {
         currentUses: c.current_uses,
         isActive: !!c.is_active,
         issuedNote: c.issued_note,
+        linkCopiedAt: c.link_copied_at ? new Date(c.link_copied_at).toISOString() : null,
         expiresAt: c.expires_at ? new Date(c.expires_at).toISOString() : null,
         createdAt: c.created_at ? new Date(c.created_at).toISOString() : null,
         registeredUsers: c.registered_users,
@@ -288,12 +289,21 @@ router.post('/codes', authMiddleware, requireAdmin, async (req, res, next) => {
     const flatParams = codes.flatMap((c) => [c, desc, 'activation', mu, hours])
 
     const conn = await pool.getConnection()
+    let inserted = []
     try {
       await conn.beginTransaction()
       await conn.execute(
         `INSERT INTO experience_codes (code, description, type, max_uses, trial_hours) VALUES ${placeholders}`,
         flatParams
       )
+      // 回读生成行的 id（前端复制注册链接即打点 link_copied_at，需要 id）；
+      // auto_increment 并发下不保证连续，按码回查而非 insertId 推算
+      const [rows] = await conn.execute(
+        `SELECT id, code FROM experience_codes WHERE code IN (${codes.map(() => '?').join(', ')})`,
+        codes
+      )
+      const idByCode = new Map(rows.map((r) => [r.code, r.id]))
+      inserted = codes.map((c) => ({ id: idByCode.get(c), code: c }))
       await conn.commit()
     } catch (err) {
       await conn.rollback().catch(() => {})
@@ -312,7 +322,24 @@ router.post('/codes', authMiddleware, requireAdmin, async (req, res, next) => {
       maxUses: mu,
       description: desc,
     })
-    res.status(201).json({ codes })
+    res.status(201).json({ codes: inserted })
+  } catch (err) {
+    next(err)
+  }
+})
+
+// 标记注册链接已复制（列表/生成框「复制注册链接」触发；重复复制刷新为最新一次时间）
+router.post('/codes/:id/link-copied', authMiddleware, requireAdmin, async (req, res, next) => {
+  try {
+    const codeId = toInt(req.params.id, 0)
+    if (!codeId || codeId < 1) return res.status(400).json({ error: '无效的码 ID' })
+    const [result] = await pool.execute(
+      'UPDATE experience_codes SET link_copied_at = NOW() WHERE id = ?',
+      [codeId]
+    )
+    if (result.affectedRows === 0) return res.status(404).json({ error: '码不存在' })
+    await writeAudit(req, 'copy_code', 'code', codeId, null)
+    res.json({ ok: true })
   } catch (err) {
     next(err)
   }
