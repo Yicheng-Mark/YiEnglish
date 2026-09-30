@@ -57,6 +57,10 @@ function ExpiryBadge({ sub }) {
 }
 
 const TIER_LABEL = { 0: '永久', 720: '月卡', 2160: '季卡', 8760: '年卡' }
+
+// 复制完整注册链接（发给别人，点开直达激活注册页）
+const copyCodeLink = (code) =>
+  copyText(`https://www.lingoforge.fun/activate/${code}`).then(() => toast('注册链接已复制'))
 const ACTION_LABEL = {
   renew_subscription: '续期',
   set_max_devices: '设备上限',
@@ -535,14 +539,7 @@ function CodesTab() {
             <div className="max-h-40 overflow-y-auto font-mono text-xs leading-6 text-content dark:text-gray-200">
               {generated.codes.map((c) => (
                 <div key={c} className="flex items-center gap-2">
-                  <button
-                    className="text-primary hover:underline"
-                    onClick={() =>
-                      copyText(`https://www.lingoforge.fun/activate/${c}`).then(() =>
-                        toast('注册链接已复制')
-                      )
-                    }
-                  >
+                  <button className="text-primary hover:underline" onClick={() => copyCodeLink(c)}>
                     {c}
                   </button>
                 </div>
@@ -626,6 +623,13 @@ function CodesTab() {
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-mono text-sm text-content dark:text-gray-100">{c.code}</span>
+                <button
+                  className="p-1 -m-1 rounded-lg hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors"
+                  title="复制注册链接"
+                  onClick={() => copyCodeLink(c.code)}
+                >
+                  <Copy className="w-3.5 h-3.5 text-content-tertiary" />
+                </button>
                 <span className="badge-muted">
                   {TIER_LABEL[c.trialHours] || `${c.trialHours}h`}
                 </span>
