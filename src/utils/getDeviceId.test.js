@@ -39,4 +39,46 @@ describe('getDeviceId', () => {
       if (getter) Object.defineProperty(window, 'localStorage', getter)
     }
   })
+
+  it('存量合法 id 直接复用，不覆盖重写', async () => {
+    localStorage.setItem('lf_device_id', 'existing-id-42')
+    const { getDeviceId } = await import('./getDeviceId.js')
+    expect(getDeviceId()).toBe('existing-id-42')
+    expect(localStorage.getItem('lf_device_id')).toBe('existing-id-42')
+  })
+
+  it('存量为空串（falsy 脏值）时重新生成并落盘', async () => {
+    localStorage.setItem('lf_device_id', '')
+    const { getDeviceId } = await import('./getDeviceId.js')
+    const id = getDeviceId()
+    expect(id).toBeTruthy()
+    expect(localStorage.getItem('lf_device_id')).toBe(id)
+  })
+
+  it('setItem 抛异常（配额满）时仍返回本次生成的 id，不向外抛错', async () => {
+    const orig = localStorage.setItem.bind(localStorage)
+    localStorage.setItem = vi.fn(() => {
+      throw new Error('QuotaExceededError')
+    })
+    try {
+      const { getDeviceId } = await import('./getDeviceId.js')
+      const id = getDeviceId()
+      expect(id).toBeTruthy()
+      // getItem 正常，但写入失败：本次会话仍拿到稳定 id
+      expect(getDeviceId()).toBe(id)
+    } finally {
+      localStorage.setItem = orig
+    }
+  })
+
+  it('两个独立会话（重载模块）各生成不同 id', async () => {
+    const { getDeviceId } = await import('./getDeviceId.js')
+    const a = getDeviceId()
+    vi.resetModules()
+    localStorage.clear()
+    const { getDeviceId: getAgain } = await import('./getDeviceId.js')
+    const b = getAgain()
+    expect(b).toBeTruthy()
+    expect(b).not.toBe(a)
+  })
 })

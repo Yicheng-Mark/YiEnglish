@@ -4,13 +4,22 @@ const authMiddleware = require('../middleware/auth')
 
 const router = Router()
 
+// dictId 校验与 POST 对齐（word_progress.dict_id VARCHAR(50)）：URL 参数虽必为字符串，
+// 超长值直进查询参数同样触发 ER_DATA_TOO_LONG → 500，入口拦为 400
+function isValidDictId(v) {
+  return typeof v === 'string' && !!v.trim() && v.trim().length <= 50
+}
+
 // GET /api/progress/:dictId - 获取用户在某个词库中每章的完成进度
 router.get('/:dictId', authMiddleware, async (req, res, next) => {
   try {
     const { dictId } = req.params
+    if (!isValidDictId(dictId)) {
+      return res.status(400).json({ error: '无效的词库标识' })
+    }
     const [rows] = await pool.execute(
       'SELECT chapter_id, COUNT(*) as completed_count FROM word_progress WHERE user_id = ? AND dict_id = ? GROUP BY chapter_id',
-      [req.userId, dictId]
+      [req.userId, dictId.trim()]
     )
     const chapters = {}
     for (const row of rows) {
@@ -71,9 +80,12 @@ router.post('/', authMiddleware, async (req, res, next) => {
 router.delete('/:dictId', authMiddleware, async (req, res, next) => {
   try {
     const { dictId } = req.params
+    if (!isValidDictId(dictId)) {
+      return res.status(400).json({ error: '无效的词库标识' })
+    }
     await pool.execute('DELETE FROM word_progress WHERE user_id = ? AND dict_id = ?', [
       req.userId,
-      dictId,
+      dictId.trim(),
     ])
     res.json({ success: true })
   } catch (err) {

@@ -126,4 +126,67 @@ describe('useWordSearchIndex', () => {
     expect(loadDictionary).toHaveBeenCalledWith('priority')
     expect(result.current.indexedCount).toBe(1)
   })
+
+  it('合并索引为空对象视为损坏，同样回退逐词典路径', async () => {
+    const loadDictionary = vi.fn().mockResolvedValue(DICTIONARY)
+    const loadWordIndex = vi.fn().mockResolvedValue({})
+    const { result } = renderSearch('apple', loadDictionary, { loadWordIndex })
+
+    await waitFor(() => expect(result.current.results[0]?.word).toBe('apple'))
+    expect(loadDictionary).toHaveBeenCalledWith('priority')
+    expect(result.current.indexedCount).toBe(1)
+    expect(result.current.buildFailed).toBe(false)
+  })
+
+  it('优先词典条目排在非优先词典之前（跨词典跳转的稳定顺序契约）', async () => {
+    const twoDictMeta = [
+      { id: 'alpha', name: '甲词典' },
+      { id: 'beta', name: '乙词典' },
+    ]
+    const loadWordIndex = vi.fn().mockResolvedValue({
+      apple: {
+        name: 'apple',
+        trans: ['n. 苹果'],
+        dictIds: ['beta', 'alpha'],
+        locs: [
+          [0, 0],
+          [1, 1],
+        ],
+      },
+    })
+    // 注入恒等 search：直接返回前 10 条索引条目，检查 build 阶段的排序
+    const searchWordIndex = vi.fn((entries) => entries.slice(0, 10))
+    const { result } = renderSearch('apple', vi.fn(), {
+      dictionaryMeta: twoDictMeta,
+      loadWordIndex,
+      searchWordIndex,
+    })
+
+    await waitFor(() => expect(result.current.indexedCount).toBe(twoDictMeta.length))
+    expect(result.current.results.map((r) => r.dictId)).toEqual(['alpha', 'beta'])
+    // 非优先词典条目仍补全 dictName（UI 展示用）
+    expect(result.current.results[1]).toMatchObject({ dictId: 'beta', dictName: '乙词典' })
+  })
+
+  it('索引含 meta 未注册的词典 id 时防御性追加，不静默丢条目', async () => {
+    const loadWordIndex = vi.fn().mockResolvedValue({
+      apple: {
+        name: 'apple',
+        trans: ['n. 苹果'],
+        dictIds: ['priority', 'ghost'],
+        locs: [
+          [0, 0],
+          [2, 3],
+        ],
+      },
+    })
+    const searchWordIndex = vi.fn((entries) => entries.slice(0, 10))
+    const { result } = renderSearch('apple', vi.fn(), { loadWordIndex, searchWordIndex })
+
+    await waitFor(() => expect(result.current.results.length).toBe(2))
+    expect(result.current.results.map((r) => r.dictId)).toContain('ghost')
+    // 未注册词典无显示名，dictName 回退为 id
+    const ghost = result.current.results.find((r) => r.dictId === 'ghost')
+    expect(ghost).toMatchObject({ dictName: 'ghost', chapterId: 2, wordIndex: 3 })
+  })
 })

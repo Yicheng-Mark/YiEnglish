@@ -355,11 +355,25 @@ export default function useTyping(
       timerRef.current = setInterval(() => {
         const elapsed = Math.floor((Date.now() - startTime) / 1000)
         setStats((prev) => {
-          if (prev.time === elapsed) return prev
+          // StatsPanel 常驻打字页：inputCount/correctCount/accuracy 若只在整章
+          // 完成时一次性写入，中途面板会一直显示 0 输入 / 0 正确 / 0%——
+          // 这里随每秒计时一并从 ref 同步（完成时 handleInput 仍写权威终值）
+          const inputCount = inputCountRef.current
+          const correctCount = correctCountRef.current
+          if (
+            prev.time === elapsed &&
+            prev.inputCount === inputCount &&
+            prev.correctCount === correctCount
+          ) {
+            return prev
+          }
           return {
             ...prev,
             time: elapsed,
-            wpm: elapsed > 0 ? Math.round((correctCountRef.current / elapsed) * 60) : 0,
+            inputCount,
+            correctCount,
+            wpm: elapsed > 0 ? Math.round((correctCount / elapsed) * 60) : 0,
+            accuracy: inputCount > 0 ? Math.round((correctCount / inputCount) * 100) / 100 : 0,
           }
         })
       }, 1000)

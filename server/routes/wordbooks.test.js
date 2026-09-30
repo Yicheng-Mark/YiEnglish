@@ -174,6 +174,36 @@ describe('POST /api/wordbooks/:bookType · 输入校验', () => {
   })
 })
 
+describe('wordName URL 参数校验（has / DELETE）', () => {
+  it('GET /:bookType/has/:wordName：超长 wordName → 400（回归：修复前 500）', async () => {
+    const res = await supertest(makeApp()).get(
+      '/api/wordbooks/error/has/' + encodeURIComponent('x'.repeat(256))
+    )
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('无效的单词名称')
+    expect(mockExecute).not.toHaveBeenCalled()
+  })
+
+  it('GET /:bookType/has/:wordName：合法词 → 参数 trim 后查询', async () => {
+    mockExecute.mockResolvedValue([[{ 1: 1 }], []])
+    const res = await supertest(makeApp()).get(
+      '/api/wordbooks/error/has/' + encodeURIComponent('  apple  ')
+    )
+    expect(res.status).toBe(200)
+    expect(res.body.exists).toBe(true)
+    expect(mockExecute.mock.calls[0][1][2]).toBe('apple')
+  })
+
+  it('DELETE /:bookType/:wordName：超长 wordName → 400 不触达数据库（回归：修复前 500）', async () => {
+    const res = await supertest(makeApp()).delete(
+      '/api/wordbooks/error/' + encodeURIComponent('x'.repeat(256))
+    )
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('无效的单词名称')
+    expect(mockExecute).not.toHaveBeenCalled()
+  })
+})
+
 describe('PUT /api/wordbooks/:bookType · 批量替换', () => {
   function putInsertCall() {
     return mockConnQuery.mock.calls.find(([sql]) =>

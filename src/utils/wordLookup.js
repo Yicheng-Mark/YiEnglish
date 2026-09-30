@@ -295,9 +295,9 @@ export function findWordInMap(wordName, map) {
     if (dd) fallbacks.push(dd)
   }
 
-  // 6. -ying → -ie（studying → study）
+  // 6. -ying → -y / -ie（studying → study；dying/lying/tying → die/lie/tie）
   if (key.endsWith('ying')) {
-    fallbacks.push(key.slice(0, -4) + 'y', key.slice(0, -3) + 'ie')
+    fallbacks.push(key.slice(0, -4) + 'y', key.slice(0, -4) + 'ie')
   }
 
   // 7. -ing 现在分词（running→run, making→make, stopping→stop）

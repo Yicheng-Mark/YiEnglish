@@ -358,6 +358,54 @@ describe('POST /api/auth/register', () => {
     const decoded = jwt.verify(access, FIXED_JWT_SECRET)
     expect(decoded.subExp).toBeUndefined()
   })
+
+  it('并发核销同一激活码：原子消费 UPDATE affectedRows=0（码刚被并发请求耗尽）→ 回滚整个事务（含刚插入的用户行）并 400，不签发任何会话', async () => {
+    setExecuteHandlers([
+      {
+        match: ['experience_codes WHERE code'],
+        returns: [
+          {
+            id: 5,
+            code: 'RACE1',
+            max_uses: 2,
+            current_uses: 1, // 预检时还剩 1 个名额
+            is_active: 1,
+            expires_at: null,
+            trial_hours: 0,
+          },
+        ],
+      },
+      { match: ['FROM users WHERE username'], returns: [] },
+    ])
+    mockConnection.execute.mockImplementation(async (sql) => {
+      if (sql.includes('INSERT INTO users')) {
+        return [{ insertId: 55, affectedRows: 1 }, []]
+      }
+      if (sql.includes('UPDATE experience_codes')) {
+        // 并发请求已把 current_uses 推到 max_uses：原子守卫
+        // (max_uses = 0 OR current_uses < max_uses) 不再命中任何行
+        return [{ affectedRows: 0 }, []]
+      }
+      return [{ affectedRows: 1 }, []]
+    })
+
+    const app = makeApp()
+    const res = await supertest(app)
+      .post('/api/auth/register')
+      .send({ username: VALID_USER, password: VALID_PASSWORD, activationCode: 'RACE1' })
+
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('激活码已达使用上限')
+    // 刚插入的用户行随整事务回滚（不留下「白嫖用户」），事务正确收尾
+    expect(mockConnection.rollback).toHaveBeenCalled()
+    expect(mockConnection.commit).not.toHaveBeenCalled()
+    expect(mockConnection.release).toHaveBeenCalled()
+    // 不签发会话：无 cookie、不写 refresh_tokens
+    expect(getCookie(res.headers['set-cookie'], 'lf_access_token')).toBeNull()
+    expect(
+      mockExecute.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO refresh_tokens'))
+    ).toBe(false)
+  })
 })
 
 // =====================================================================
@@ -1056,6 +1104,105 @@ describe('POST /api/auth/logout', () => {
     const sc = res.headers['set-cookie'] || []
     const arr = Array.isArray(sc) ? sc : [sc]
     expect(arr.some((c) => /lf_refresh_token=;/.test(c))).toBe(true)
+  })
+})
+
+// =====================================================================
+// 修改密码：POST /api/auth/change-password
+// =====================================================================
+describe('POST /api/auth/change-password', () => {
+  const userId = 9
+  function authedApp() {
+    const token = jwt.sign({ userId }, FIXED_JWT_SECRET, { expiresIn: '30m' })
+    const app = makeApp()
+    return { app, cookie: 'lf_access_token=' + token }
+  }
+
+  it('未登录 → 401', async () => {
+    const res = await supertest(makeApp()).post('/api/auth/change-password')
+    expect(res.status).toBe(401)
+  })
+
+  it('缺任一字段 → 400', async () => {
+    const { app, cookie } = authedApp()
+    const res = await supertest(app)
+      .post('/api/auth/change-password')
+      .set('Cookie', cookie)
+      .send({ currentPassword: VALID_PASSWORD })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('请输入当前密码和新密码')
+  })
+
+  it('currentPassword 为 truthy 非字符串（对象）→ 400 且不进入 DB 查询/bcrypt（回归：修复前 bcrypt.compare 以 "Illegal arguments" 抛错落 500，与 login 已修的同类问题一致）', async () => {
+    const { app, cookie } = authedApp()
+    const res = await supertest(app)
+      .post('/api/auth/change-password')
+      .set('Cookie', cookie)
+      .send({ currentPassword: { $gt: '' }, newPassword: 'newpassword1' })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('请输入当前密码和新密码')
+    expect(mockExecute).not.toHaveBeenCalled()
+  })
+
+  it('newPassword 为 truthy 非字符串（数字）→ 400', async () => {
+    const { app, cookie } = authedApp()
+    const res = await supertest(app)
+      .post('/api/auth/change-password')
+      .set('Cookie', cookie)
+      .send({ currentPassword: VALID_PASSWORD, newPassword: 12345678 })
+    expect(res.status).toBe(400)
+    expect(mockExecute).not.toHaveBeenCalled()
+  })
+
+  it('新密码不满足复杂度 → 400', async () => {
+    const { app, cookie } = authedApp()
+    const res = await supertest(app)
+      .post('/api/auth/change-password')
+      .set('Cookie', cookie)
+      .send({ currentPassword: VALID_PASSWORD, newPassword: 'short' })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/密码需/)
+  })
+
+  it('当前密码错误 → 400 且不写库', async () => {
+    const { app, cookie } = authedApp()
+    setExecuteHandlers([
+      { match: ['SELECT password_hash FROM users'], returns: [{ password_hash: VALID_HASH }] },
+    ])
+    const res = await supertest(app)
+      .post('/api/auth/change-password')
+      .set('Cookie', cookie)
+      .send({ currentPassword: 'wrongpassword1', newPassword: 'newpassword1' })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('当前密码错误')
+    expect(
+      mockExecute.mock.calls.some(([sql]) => String(sql).includes('UPDATE users SET password_hash'))
+    ).toBe(false)
+  })
+
+  it('成功 → 更新 hash + password_changed_at，并删除全部 refresh_tokens（所有设备强制重登）', async () => {
+    const { app, cookie } = authedApp()
+    setExecuteHandlers([
+      { match: ['SELECT password_hash FROM users'], returns: [{ password_hash: VALID_HASH }] },
+      { match: ['UPDATE users SET password_hash'], returns: { affectedRows: 1 } },
+      { match: ['DELETE FROM refresh_tokens WHERE user_id'], returns: { affectedRows: 3 } },
+    ])
+    const res = await supertest(app)
+      .post('/api/auth/change-password')
+      .set('Cookie', cookie)
+      .send({ currentPassword: VALID_PASSWORD, newPassword: 'newpassword1' })
+    expect(res.status).toBe(200)
+    expect(res.body.ok).toBe(true)
+    const upd = mockExecute.mock.calls.find(([sql]) =>
+      String(sql).includes('UPDATE users SET password_hash')
+    )
+    expect(upd).toBeTruthy()
+    expect(String(upd[0])).toContain('password_changed_at = NOW()')
+    const kick = mockExecute.mock.calls.find(([sql]) =>
+      String(sql).includes('DELETE FROM refresh_tokens WHERE user_id')
+    )
+    expect(kick).toBeTruthy()
+    expect(kick[1]).toEqual([userId])
   })
 })
 

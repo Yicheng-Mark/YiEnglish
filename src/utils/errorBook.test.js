@@ -331,3 +331,87 @@ describe('name 索引与缓存生命周期（Map 索引回归）', () => {
     }
   })
 })
+
+describe('syncErrorBookFromServer · 覆盖窗口不丢在途增量（回归）', () => {
+  // 场景：会话恢复/登录后 syncWordBooksFromServer 与打字页渲染并行（不 await），
+  // fetch 在途时用户已打错新词，增量挂在 2s debounce 尚未上云。
+  // 修复前：fetch 返回 → pendingSyncDeltas.clear() + _cache 覆盖 →
+  // 新词本地与服务器双丢、永久丢失。
+  it('sync 在途打错的新词不被服务端快照覆盖丢弃，且增量随后上云', async () => {
+    let resolveFetch
+    fetchWordBook.mockReturnValueOnce(
+      new Promise((r) => {
+        resolveFetch = r
+      })
+    )
+    addWordToBook.mockResolvedValue({ success: true })
+    const { syncErrorBookFromServer, addToErrorBook, getErrorBook } = await import('./errorBook.js')
+
+    const p = syncErrorBookFromServer() // fetch 在途
+    addToErrorBook(WORD) // 用户已恢复打字，立刻打错 apple（服务端从未有过该词）
+    resolveFetch({ words: [{ name: 'server-word', trans: ['[n] 服务端词'], wrongCount: 3 }] })
+    await p
+
+    // 修复前：apple 消失，只剩 server-word
+    const names = getErrorBook().words.map((w) => w.name)
+    expect(names).toContain('apple')
+    expect(names).toContain('server-word')
+    // 覆盖落盘后 localStorage 同样保留两词
+    expect(JSON.parse(localStorage.getItem(KEY)).words.map((w) => w.name)).toEqual(
+      expect.arrayContaining(['apple', 'server-word'])
+    )
+
+    // 保留下来的增量沿用 2s debounce 链路上云，服务端最终收敛
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(addWordToBook).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ name: 'apple', delta: 1 }),
+      expect.anything()
+    )
+  })
+
+  it('词已在服务端快照中时：本地显示为快照计数 + 未上云增量，增量保留待发', async () => {
+    let resolveFetch
+    fetchWordBook.mockReturnValueOnce(
+      new Promise((r) => {
+        resolveFetch = r
+      })
+    )
+    addWordToBook.mockResolvedValue({ success: true })
+    const { syncErrorBookFromServer, addToErrorBook, getErrorBook } = await import('./errorBook.js')
+
+    const p = syncErrorBookFromServer()
+    addToErrorBook(WORD) // 打错 apple 两次，增量 2 未上云
+    addToErrorBook(WORD)
+    resolveFetch({ words: [{ name: 'apple', trans: ['[n] 服务器释义'], wrongCount: 5 }] })
+    await p
+
+    // 服务端快照 wrongCount=5 + 待上云增量 2：本地显示与增量上云后的服务端终值一致
+    expect(getErrorBook().words).toHaveLength(1)
+    expect(getErrorBook().words[0].wrongCount).toBe(7)
+
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(addWordToBook).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ name: 'apple', delta: 2 }),
+      expect.anything()
+    )
+  })
+
+  it('sync 失败（fetch 抛错）时不动本地缓存与待上云增量', async () => {
+    fetchWordBook.mockRejectedValueOnce(new Error('sync down'))
+    const { syncErrorBookFromServer, addToErrorBook, getErrorBook } = await import('./errorBook.js')
+    addWordToBook.mockResolvedValue({ success: true })
+
+    addToErrorBook(WORD)
+    await syncErrorBookFromServer()
+    expect(getErrorBook().words.map((w) => w.name)).toEqual(['apple'])
+
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(addWordToBook).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ name: 'apple', delta: 1 }),
+      expect.anything()
+    )
+  })
+})

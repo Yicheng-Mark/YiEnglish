@@ -291,6 +291,67 @@ describe('useTyping — 完成判定', () => {
   })
 })
 
+describe('useTyping — 中段统计同步（StatsPanel 常驻打字页读 stats）', () => {
+  beforeEach(() => {
+    // 显式 fake Date（vitest 2 默认 toFake 不含 Date，见下方「完成统计的时间口径」块注释）：
+    // 钉死系统时钟后 advanceTimersByTime 同步推进 Date.now()，interval 内 elapsed 可精确推导
+    vi.useFakeTimers({
+      toFake: [
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'setImmediate',
+        'clearImmediate',
+        'Date',
+      ],
+    })
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+  })
+
+  it('打字中每秒计时一并同步 inputCount/correctCount/accuracy，不再等整章完成（修复前三项中段恒 0）', () => {
+    const { result } = renderTyping()
+    // 打完 cat（3 键全对）推进到 dog：startTime 已就位、计时 interval 已启动
+    act(() => {
+      result.current.handleInput('c')
+      result.current.handleInput('a')
+      result.current.handleInput('t')
+    })
+    expect(result.current.wordIndex).toBe(1)
+
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+
+    expect(result.current.stats.time).toBe(1)
+    expect(result.current.stats.inputCount).toBe(3) // 修复前：0（只在完成时一次性写入）
+    expect(result.current.stats.correctCount).toBe(3) // 修复前：0
+    expect(result.current.stats.accuracy).toBe(1) // 修复前：0
+  })
+
+  it('错键同样计入中段 inputCount，accuracy 实时反映（口径与完成统计一致）', () => {
+    const { result } = renderTyping()
+    act(() => {
+      result.current.handleInput('x') // 错键：inputCount+1，correctCount 不加
+    })
+    act(() => {
+      vi.advanceTimersByTime(300) // 错字 300ms 自动清空
+    })
+    act(() => {
+      result.current.handleInput('c')
+      result.current.handleInput('a')
+      result.current.handleInput('t') // cat 完成：correctCount+3
+    })
+    act(() => {
+      vi.advanceTimersByTime(1000) // t=1300ms，interval 已在 t=1000ms 打点
+    })
+
+    expect(result.current.stats.inputCount).toBe(4)
+    expect(result.current.stats.correctCount).toBe(3)
+    expect(result.current.stats.accuracy).toBe(0.75) // round(3/4*100)/100
+  })
+})
+
 describe('useTyping — 连字符规范化', () => {
   beforeEach(() => {
     vi.useFakeTimers()

@@ -581,6 +581,7 @@ function MobileSentenceCardsInner({ focusMode: _focusMode }) {
         containerProps.onTouchMove(e)
         handleTouchMove(e)
       }}
+      onTouchEnd={handleTouchEnd}
       onScroll={containerProps.onScroll}
       onWheel={containerProps.onWheel}
     >

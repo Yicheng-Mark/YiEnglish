@@ -912,8 +912,9 @@ function SpecialTypeCard({ type }) {
               )}
             </div>
           )}
-          {/* Situations (inversion) */}
-          {type.situations?.length > 0 && (
+          {/* Situations (inversion) —— 数组形态；string 形态（ellipsis 数据）走下方文字分支，
+              不能只判 .length：字符串同样 length>0 却没有 .map，展开即 TypeError */}
+          {Array.isArray(type.situations) && type.situations.length > 0 && (
             <div className="space-y-3">
               {type.situations.map((s, j) => (
                 <div key={j} className="bg-gray-50 dark:bg-white/[0.04] rounded-lg p-3 space-y-2">

@@ -146,4 +146,30 @@ describe('GET /api/progress/:dictId', () => {
     expect(res.status).toBe(200)
     expect(res.body.chapters).toEqual({ 0: 25, 2: 10 })
   })
+
+  it('dictId 超过列宽 50 字符 → 400 不触达数据库（回归：修复前直进查询参数触发 ER_DATA_TOO_LONG 500，与 POST 同规则）', async () => {
+    const res = await supertest(makeApp()).get('/api/progress/' + 'd'.repeat(51))
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('无效的词库标识')
+    expect(mockExecute).not.toHaveBeenCalled()
+  })
+})
+
+describe('DELETE /api/progress/:dictId', () => {
+  it('合法 dictId → 静态 SQL 删除', async () => {
+    const res = await supertest(makeApp()).delete('/api/progress/cet4')
+    expect(res.status).toBe(200)
+    expect(res.body.success).toBe(true)
+    expect(mockExecute.mock.calls[0][0]).toBe(
+      'DELETE FROM word_progress WHERE user_id = ? AND dict_id = ?'
+    )
+    expect(mockExecute.mock.calls[0][1]).toEqual([USER_ID, 'cet4'])
+  })
+
+  it('dictId 超过列宽 50 字符 → 400 不触达数据库（回归：修复前 500）', async () => {
+    const res = await supertest(makeApp()).delete('/api/progress/' + 'd'.repeat(51))
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('无效的词库标识')
+    expect(mockExecute).not.toHaveBeenCalled()
+  })
 })

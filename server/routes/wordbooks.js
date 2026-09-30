@@ -19,6 +19,12 @@ function validateBookType(req, res, next) {
   next()
 }
 
+// word_name VARCHAR(255)：URL 参数超长直进查询参数触发 ER_DATA_TOO_LONG → 500，
+// 与 POST 的 name 校验同规则（trim 后非空且 ≤255），入口拦为 400
+function isValidWordName(v) {
+  return typeof v === 'string' && !!v.trim() && v.trim().length <= 255
+}
+
 // trans 列存 JSON 数组字符串，但历史数据可能是普通字符串或截断的 JSON；
 // 一行解析失败只降级该词的释义，不让整本词书 500
 function parseTrans(trans) {
@@ -81,9 +87,12 @@ router.get('/:bookType/count', authMiddleware, validateBookType, async (req, res
 // GET /api/wordbooks/:bookType/has/:wordName
 router.get('/:bookType/has/:wordName', authMiddleware, validateBookType, async (req, res, next) => {
   try {
+    if (!isValidWordName(req.params.wordName)) {
+      return res.status(400).json({ error: '无效的单词名称' })
+    }
     const [rows] = await pool.execute(
       'SELECT 1 FROM user_word_books WHERE user_id = ? AND book_type = ? AND word_name = ? LIMIT 1',
-      [req.userId, req.params.bookType, req.params.wordName]
+      [req.userId, req.params.bookType, req.params.wordName.trim()]
     )
     res.json({ exists: rows.length > 0 })
   } catch (err) {
@@ -170,9 +179,12 @@ router.post('/:bookType', authMiddleware, validateBookType, async (req, res, nex
 // DELETE /api/wordbooks/:bookType/:wordName
 router.delete('/:bookType/:wordName', authMiddleware, validateBookType, async (req, res, next) => {
   try {
+    if (!isValidWordName(req.params.wordName)) {
+      return res.status(400).json({ error: '无效的单词名称' })
+    }
     await pool.execute(
       'DELETE FROM user_word_books WHERE user_id = ? AND book_type = ? AND word_name = ?',
-      [req.userId, req.params.bookType, req.params.wordName]
+      [req.userId, req.params.bookType, req.params.wordName.trim()]
     )
     res.json({ success: true })
   } catch (err) {

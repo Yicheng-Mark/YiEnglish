@@ -334,3 +334,124 @@ describe('ensureDeviceCookie', () => {
     expect(res.cookie).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('parseDuration（过期时间字符串 → 毫秒，单位换算）', () => {
+  const { parseDuration } = tokens
+
+  it.each([
+    ['30m', 30 * 60 * 1000],
+    ['2h', 2 * 3600 * 1000],
+    ['3d', 3 * 86400 * 1000],
+    ['45s', 45 * 1000],
+  ])('%s → %i ms', (input, expected) => {
+    expect(parseDuration(input)).toBe(expected)
+  })
+
+  it('纯数字字符串按秒解释', () => {
+    expect(parseDuration('90')).toBe(90 * 1000)
+  })
+
+  it('number 类型按秒解释（数字 × 1000）', () => {
+    expect(parseDuration(90)).toBe(90 * 1000)
+    expect(parseDuration(0)).toBe(0)
+  })
+
+  it('null/undefined → 默认值（3 天）', () => {
+    const fallback = 3 * 24 * 60 * 60 * 1000
+    expect(parseDuration(null)).toBe(fallback)
+    expect(parseDuration(undefined)).toBe(fallback)
+  })
+
+  it('无法解析的字符串 → 默认值（不抛错、不返回 NaN）', () => {
+    const fallback = 3 * 24 * 60 * 60 * 1000
+    expect(parseDuration('garbage')).toBe(fallback)
+    expect(parseDuration('')).toBe(fallback)
+    expect(parseDuration('12x')).toBe(fallback) // 不认识的单位
+  })
+
+  it('大小写不敏感，容忍首尾空白', () => {
+    expect(parseDuration('2H')).toBe(2 * 3600 * 1000)
+    expect(parseDuration(' 2h ')).toBe(2 * 3600 * 1000)
+    expect(parseDuration('10M')).toBe(10 * 60 * 1000) // 大写 M 是分钟，与 jsonwebtoken 语义一致
+  })
+})
+
+describe('getClientIp', () => {
+  it('req.ip 优先', () => {
+    expect(tokens.getClientIp({ ip: '1.2.3.4', headers: { 'x-forwarded-for': '5.6.7.8' } })).toBe(
+      '1.2.3.4'
+    )
+  })
+
+  it('无 req.ip 时取 XFF 首跳（多级代理取最左侧客户端）', () => {
+    expect(tokens.getClientIp({ headers: { 'x-forwarded-for': ' 9.9.9.9 , 10.0.0.1' } })).toBe(
+      '9.9.9.9'
+    )
+  })
+
+  it('两者都缺 → 127.0.0.1 兜底', () => {
+    expect(tokens.getClientIp({ headers: {} })).toBe('127.0.0.1')
+  })
+})
+
+describe('parseDeviceName', () => {
+  it.each([
+    [
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36',
+      'Chrome · Windows',
+    ],
+    [
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1',
+      'Safari · iPhone',
+    ],
+    ['Mozilla/5.0 (iPad; CPU OS 16_0) Safari/604.1', 'Safari · iPad'],
+    ['Mozilla/5.0 (Linux; Android 14) Chrome/120.0 Mobile Safari/537.36', 'Chrome · Android'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', 'Safari · Mac'],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/121.0', 'Firefox · Windows'],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Edg/120.0', 'Edge · Windows'],
+    [
+      'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0 Mobile MicroMessenger/8.0',
+      '微信 · Android',
+    ],
+  ])('%s → %s', (ua, expected) => {
+    expect(tokens.parseDeviceName(ua)).toBe(expected)
+  })
+
+  it('Chrome UA 里含 safari 但不含 chrome 之外的标记按分支顺序判型：Chromium 不算 Chrome', () => {
+    expect(
+      tokens.parseDeviceName('Mozilla/5.0 (X11; Linux x86_64) Chromium/120.0 Safari/537.36')
+    ).toBe('Safari · Linux')
+  })
+
+  it('空 UA / 未知 UA → 未知设备 / 浏览器 · 设备', () => {
+    expect(tokens.parseDeviceName('')).toBe('未知设备')
+    expect(tokens.parseDeviceName(undefined)).toBe('未知设备')
+    expect(tokens.parseDeviceName('curl/8.0')).toBe('浏览器 · 设备')
+  })
+})
+
+describe('validateUsername / validatePassword', () => {
+  it('用户名：3-30 位字母/数字/下划线/中文', () => {
+    expect(tokens.validateUsername('abc')).toBe(true)
+    expect(tokens.validateUsername('a_b1')).toBe(true)
+    expect(tokens.validateUsername('张三丰')).toBe(true)
+    expect(tokens.validateUsername('ab')).toBe(false) // 过短
+    expect(tokens.validateUsername('a'.repeat(31))).toBe(false) // 过长
+    expect(tokens.validateUsername('user@example')).toBe(false) // 非法字符
+    expect(tokens.validateUsername('')).toBe(false)
+    expect(tokens.validateUsername(123)).toBe(false) // 非字符串
+    expect(tokens.validateUsername(null)).toBe(false)
+  })
+
+  it('密码：8-128 位且必须同时含字母与数字', () => {
+    expect(tokens.validatePassword('abc12345')).toBe(true)
+    expect(tokens.validatePassword('A1b2c3d4e5')).toBe(true)
+    expect(tokens.validatePassword('abcdefg1')).toBe(true)
+    expect(tokens.validatePassword('abc1234')).toBe(false) // 7 位过短
+    expect(tokens.validatePassword('a'.repeat(129) + '1')).toBe(false) // 过长
+    expect(tokens.validatePassword('12345678')).toBe(false) // 纯数字
+    expect(tokens.validatePassword('abcdefgh')).toBe(false) // 纯字母
+    expect(tokens.validatePassword('')).toBe(false)
+    expect(tokens.validatePassword(null)).toBe(false)
+  })
+})

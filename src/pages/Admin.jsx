@@ -59,6 +59,8 @@ function ExpiryBadge({ sub }) {
   if (sub === null) return <span className="badge-ok">永久</span>
   const days = Math.ceil((new Date(sub).getTime() - Date.now()) / 86400000)
   if (days < 0) return <span className="badge-danger">已到期 {-days} 天</span>
+  // 过期不足 24h 时 ceil 得 -0（-0 < 0 为 false），旧代码误入「N 天后到期」分支显示「0 天后到期」
+  if (days === 0) return <span className="badge-danger">已到期</span>
   if (days <= 7) return <span className="badge-warn">{days} 天后到期</span>
   return <span className="badge-muted">{fmtDate(sub)} 到期</span>
 }

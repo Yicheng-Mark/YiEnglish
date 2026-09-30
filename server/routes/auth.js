@@ -701,7 +701,15 @@ router.post('/change-password', authActionLimiter, authMiddleware, async (req, r
   try {
     const { currentPassword, newPassword } = req.body
 
-    if (!currentPassword || !newPassword) {
+    // 与 login 同款类型闸：truthy 非字符串（对象/数组/数字）若放行，bcrypt.compare 会以
+    // "Illegal arguments" 抛错落 500（login 已修过同类问题，此处对齐；newPassword 的
+    // validatePassword 只拒绝非字符串，同样在此一并拦截）
+    if (
+      typeof currentPassword !== 'string' ||
+      !currentPassword ||
+      typeof newPassword !== 'string' ||
+      !newPassword
+    ) {
       return res.status(400).json({ error: '请输入当前密码和新密码' })
     }
     if (!validatePassword(newPassword)) {

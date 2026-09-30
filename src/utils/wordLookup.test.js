@@ -68,3 +68,45 @@ describe('findWordInMap', () => {
     expect(findWordInMap('xyzqjing', map)).toBeNull()
   })
 })
+
+describe('findWordInMap · 边界与顺序', () => {
+  it('-ying 的两种还原都尝试：dying → die（回归：旧代码 -ie 变体算出 dyie 查不到）', () => {
+    const map = makeMap(['die'])
+    expect(findWordInMap('dying', map).name).toBe('die')
+  })
+
+  it('lying / tying 同样还原到 lie / tie（-ie 变形动词）', () => {
+    const map = makeMap(['lie', 'tie'])
+    expect(findWordInMap('lying', map).name).toBe('lie')
+    expect(findWordInMap('tying', map).name).toBe('tie')
+  })
+
+  it('-s 优先于 -es：shoes → shoe 而非 sho（fallback 数组序）', () => {
+    // 词库里同时有 shoe 和 sho 时，数组序保证 shoe（先入队）胜出
+    const map = makeMap(['shoe', 'sho'])
+    expect(findWordInMap('shoes', map).name).toBe('shoe')
+  })
+
+  it('不规则表命中但词库无原形时，继续走普通 fallback 规则', () => {
+    // was → be 不在词库：不能就此返回 null/undefined，要继续尝试 -s 系规则
+    const map = makeMap(['wa']) // 极端构造：-s strip 得 wa 命中
+    expect(findWordInMap('was', map).name).toBe('wa')
+  })
+
+  it('不规则词基不在词库且 fallback 也未命中 → null（不抛错）', () => {
+    const map = makeMap(['dog'])
+    expect(findWordInMap('went', map)).toBeNull()
+  })
+
+  it('返回的是词库 Map 中的原对象（引用同一），消费方可原地读全部字段', () => {
+    const entry = { name: 'apple', trans: ['[n] 苹果'], usphone: 'ˈæpl' }
+    const map = new Map([['apple', entry]])
+    expect(findWordInMap('APPLE', map)).toBe(entry)
+  })
+
+  it('空词库 Map 一律 null，不抛错', () => {
+    const map = new Map()
+    expect(findWordInMap('apple', map)).toBeNull()
+    expect(findWordInMap('went', map)).toBeNull()
+  })
+})

@@ -73,7 +73,11 @@ export default function useQuiz(words, options = {}) {
 
   const wordsRef = useRef(words)
   const timerRef = useRef(null)
-  const skipRegenerateRef = useRef(false)
+  // 移词后预期的下一次 words：置位时快照「当前 words 减去被移除词」。
+  // 布尔 flag 会在消费时盲吞「下一次任意 words 变化」——若置位与预期的 words
+  // 变化之间混入别的变更（登录 sync 覆盖式下拉、词本切换），合法重出题被吞；
+  // 改为消费时逐项比对，一致才跳过，不一致照常重出题
+  const skipRegenerateRef = useRef(null)
 
   const [currentIndex, setCurrentIndex] = useState(0)
   const [questions, setQuestions] = useState([])
@@ -92,11 +96,20 @@ export default function useQuiz(words, options = {}) {
       timerRef.current = null
     }
 
-    // 移除单词导致的 words 变化，跳过重新生成
-    if (skipRegenerateRef.current) {
-      skipRegenerateRef.current = false
+    // 移除单词导致的 words 变化，跳过重新生成：
+    // 仅当 incoming words 与置位时的预期一致（同长度、逐项同名）才跳过；
+    // 不一致说明中间混入了其它 words 变更，照常走重出题
+    const expectedWords = skipRegenerateRef.current
+    if (expectedWords) {
+      skipRegenerateRef.current = null
       wordsRef.current = words
-      return
+      if (
+        Array.isArray(words) &&
+        words.length === expectedWords.length &&
+        expectedWords.every((w, i) => words[i]?.name === w.name)
+      ) {
+        return
+      }
     }
 
     if (!words || words.length === 0) {
@@ -233,8 +246,9 @@ export default function useQuiz(words, options = {}) {
     setSelectedOption(null)
     setIsCorrect(null)
 
-    // 标记跳过 useEffect 的重新生成
-    skipRegenerateRef.current = true
+    // 标记跳过 useEffect 的重新生成：记录预期的下一次 words（当前 words 减去
+    // 被移除词），消费时不匹配则说明混入了别的变更，照常重出题
+    skipRegenerateRef.current = (wordsRef.current || []).filter((w) => w.name !== wordName)
   }, [])
 
   const reset = useCallback(() => {

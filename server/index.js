@@ -192,3 +192,7 @@ app.listen(config.PORT, () => {
     24 * 60 * 60 * 1000
   )
 })
+
+// 供装配冒烟测试（server/index.test.js）以 supertest 驱动本 app；
+// 作为主模块启动（node server/index.js / pm2）时该导出无副作用
+module.exports = app

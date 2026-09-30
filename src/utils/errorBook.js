@@ -391,10 +391,33 @@ export async function syncErrorBookFromServer() {
     // 登出发生在 await 期间（resetErrorBookCache 已置 _cache=null 并递增 epoch）：
     // 迟到的响应不得把旧账号数据写回已断开的内存态并落盘（跨账号污染）
     if (epoch !== syncEpoch) return
+    // fetch 快照早于在途增量：sync 在登录/会话恢复后与打字页渲染并行（调用方不
+    // await），fetch 在途时用户可能已打错新词——增量挂在 2s debounce 尚未上云。
+    // 先快照这些词的本地条目，覆盖后把服务端快照里没有的补回来，否则
+    // pendingSyncDeltas 一清 + _cache 一覆盖，新词本地与服务器双丢、永久丢失
+    const pendingEntries = []
+    for (const word of pendingSyncDeltas.keys()) {
+      const entry = nameIndex.get(word)
+      if (entry) pendingEntries.push(entry)
+    }
     _cache = data.words || []
     rebuildNameIndex()
-    // 服务端数据是权威版本：取消本地待写/待同步，直接覆盖落盘
-    pendingSyncDeltas.clear()
+    for (const entry of pendingEntries) {
+      const serverEntry = nameIndex.get(entry.name)
+      if (serverEntry) {
+        // 服务端快照已含该词：把未上云增量叠加到快照计数上，本地显示与
+        // 增量最终上云后的服务端终值一致（增量本身保留在队列里继续发）
+        if (Number.isFinite(serverEntry.wrongCount)) {
+          serverEntry.wrongCount += pendingSyncDeltas.get(entry.name) || 1
+        }
+      } else {
+        // 服务端没有：保留本地条目，增量沿用既有 2s debounce/重试链路上云
+        _cache.unshift(entry)
+        nameIndex.set(entry.name, entry)
+      }
+    }
+    // 服务端数据是权威版本：取消本地待写批次，直接覆盖落盘。
+    // 注意 pendingSyncDeltas 不清空——上面保留下来的增量尚未上云，清空即丢
     pendingIdbPuts.clear()
     persistNow()
     if (isMigrated()) {
