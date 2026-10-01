@@ -240,7 +240,7 @@ export default function ArticleDetail() {
       store.setProgress(id, Math.max(initial, 1))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id])
+  }, [id, article])
 
   useEffect(() => {
     if (!article) return

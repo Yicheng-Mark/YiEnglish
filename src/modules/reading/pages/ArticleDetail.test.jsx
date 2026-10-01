@@ -5,6 +5,9 @@
 // 2) 索引失败回退旧全量逐词典路径，回退结果同样缓存；
 // 3) 词库白名单复用 dictWordMap.DICT_IDS（25 部全集）：只收录于专业词典的词
 //    在阅读页查词能取到释义——修复前本地手抄 15 部白名单，专业词弹空释义。
+// 4) 文章数据异步到达后回顶：article 从 undefined 变为有值的 commit 上补跑
+//    scrollTo({ top: 0 })——修复前 effect 依赖只有 [id]，article 为 null 时早退，
+//    列表滚到中部再进文章，文章页不回顶（见文末「异步到达回顶」describe）。
 // 文章库/词典加载/词弹窗 mock 到最小；useReadingStore、分词与查词纯函数保持真实。
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
@@ -130,5 +133,18 @@ describe('ArticleDetail · 查词数据源', () => {
     second.unmount()
 
     expect(mocks.loadDictionary.mock.calls.length).toBe(callsAfterFirstMount)
+  })
+})
+
+describe('ArticleDetail · 文章数据异步到达后回顶（回归：effect 依赖缺 article）', () => {
+  // 回归锚点：文章库走动态 import（mockArticles），挂载时 articles=null →
+  // article=undefined，数据异步到达后才变有值。修复前回顶 effect 依赖只有 [id]，
+  // article 为 null 时早退且数据到达不补跑——从列表滚到中部再进文章，标题停在视口外。
+  // 旧代码下 window.scrollTo 永不被调用，本断言必失败。
+  it('动态加载的文章数据到达后补跑 scrollTo({ top: 0 })', async () => {
+    mocks.loadWordIndex.mockResolvedValue(makeIndex())
+    await renderArticle()
+
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 })
   })
 })

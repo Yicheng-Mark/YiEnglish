@@ -10,7 +10,7 @@ async function authMiddleware(req, res, next) {
   }
   let decoded
   try {
-    decoded = jwt.verify(token, config.JWT_SECRET)
+    decoded = jwt.verify(token, config.JWT_SECRET, { algorithms: ['HS256'] })
   } catch (err) {
     if (err.name === 'TokenExpiredError') {
       return res.status(401).json({ error: '登录已过期，请重新登录', code: 'TOKEN_EXPIRED' })

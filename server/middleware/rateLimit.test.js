@@ -32,16 +32,17 @@ const {
   cleanupStaleAttempts,
 } = require('./rateLimit')
 
-// execute 按 SQL 形状/参数分发：login 用户名维度 / login IP 维度 / register 维度
+// execute 按 SQL 形状/参数分发：login (用户名,IP) 对维度 / login IP 维度 / register 维度
 // （register 的标识只出现在绑定参数 `register:<ip>` 中，SQL 字符串不含它）
-function setCounts({ loginUsername = 0, loginIp = 0, register = 0 } = {}) {
+function setCounts({ loginPair = 0, loginIp = 0, register = 0 } = {}) {
   mockExecute.mockImplementation(async (sql, params) => {
     const s = String(sql)
+    if (s.includes('identifier') && s.includes('ip_address')) return [[{ cnt: loginPair }], []]
     if (s.includes('ip_address')) return [[{ cnt: loginIp }], []]
     if (Array.isArray(params) && String(params[0]).startsWith('register:')) {
       return [[{ cnt: register }], []]
     }
-    return [[{ cnt: loginUsername }], []]
+    return [[{ cnt: loginPair }], []]
   })
 }
 
@@ -51,20 +52,36 @@ beforeEach(() => {
 })
 
 describe('checkLoginRateLimit', () => {
-  it('用户名维度失败次数达上限 → 抛 429', async () => {
-    setCounts({ loginUsername: 5 })
+  it('同 (用户名, IP) 对失败次数达上限 → 抛 429', async () => {
+    setCounts({ loginPair: 5 })
     await expect(checkLoginRateLimit('alice', '1.1.1.1')).rejects.toMatchObject({ status: 429 })
   })
 
   it('IP 维度失败次数达 4 倍上限 → 抛 429', async () => {
-    setCounts({ loginUsername: 0, loginIp: 20 })
+    setCounts({ loginPair: 0, loginIp: 20 })
     await expect(checkLoginRateLimit('alice', '1.1.1.1')).rejects.toMatchObject({ status: 429 })
   })
 
   it('均低于阈值 → 正常放行（两次查询）', async () => {
-    setCounts({ loginUsername: 4, loginIp: 19 })
+    setCounts({ loginPair: 4, loginIp: 19 })
     await expect(checkLoginRateLimit('alice', '1.1.1.1')).resolves.toBeUndefined()
     expect(mockExecute).toHaveBeenCalledTimes(2)
+  })
+
+  it('攻击者 IP 烧光名额不影响其他 IP 上的同名用户（按对计数防针对性锁号 DoS）', async () => {
+    // 攻击者从 2.2.2.2 对 alice 连发 5 次失败 → 该 (alice, 2.2.2.2) 对已被锁；
+    // 受害者本人从 9.9.9.9 登录 alice 不受影响。
+    // 旧实现只按 identifier 计数：受害者会被同一计数连带锁死（本用例在旧代码下必失败）。
+    mockExecute.mockImplementation(async (sql, params) => {
+      const s = String(sql)
+      if (s.includes('identifier') && s.includes('ip_address')) {
+        const cnt = params[0] === 'alice' && params[1] === '2.2.2.2' ? 5 : 0
+        return [[{ cnt }], []]
+      }
+      return [[{ cnt: 0 }], []]
+    })
+    await expect(checkLoginRateLimit('alice', '2.2.2.2')).rejects.toMatchObject({ status: 429 })
+    await expect(checkLoginRateLimit('alice', '9.9.9.9')).resolves.toBeUndefined()
   })
 })
 

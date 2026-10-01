@@ -24,6 +24,8 @@ export default function Devices() {
   const [devices, setDevices] = useState([])
   const [loading, setLoading] = useState(true)
   const [removingId, setRemovingId] = useState(null)
+  // 设备上限：null=服务端未返回（兜底中性文案），0=不限台数，>0=精确上限
+  const [maxDevices, setMaxDevices] = useState(null)
 
   const load = useCallback(async () => {
     try {
@@ -31,6 +33,7 @@ export default function Devices() {
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || '加载失败')
       setDevices(data.devices || [])
+      setMaxDevices(typeof data.maxDevices === 'number' ? data.maxDevices : null)
     } catch (err) {
       toast('加载设备列表失败', { description: err.message })
     } finally {
@@ -38,7 +41,9 @@ export default function Devices() {
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    load()
+  }, [load])
 
   async function handleRemove(id) {
     setRemovingId(id)
@@ -70,7 +75,11 @@ export default function Devices() {
       <div className="mb-5">
         <h1 className="text-2xl font-bold text-content dark:text-gray-100">登录设备管理</h1>
         <p className="text-sm text-content-tertiary dark:text-gray-500 mt-1">
-          每个账号最多同时登录 2 台设备。退出一台设备可立即为新设备腾出名额。
+          {maxDevices === 0
+            ? '当前账号未限制登录设备数量。'
+            : maxDevices > 0
+              ? `每个账号最多同时登录 ${maxDevices} 台设备。退出一台设备可立即为新设备腾出名额。`
+              : '如需在新设备登录，可先退出现有设备释放名额。'}
         </p>
       </div>
 
@@ -98,7 +107,9 @@ export default function Devices() {
                 </span>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="font-medium text-content dark:text-gray-100 truncate">{d.name}</span>
+                    <span className="font-medium text-content dark:text-gray-100 truncate">
+                      {d.name}
+                    </span>
                     {d.isCurrent && (
                       <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">
                         本机
@@ -111,7 +122,9 @@ export default function Devices() {
                   </p>
                 </div>
                 {d.isCurrent ? (
-                  <span className="text-xs text-content-tertiary dark:text-gray-500 px-3">当前设备</span>
+                  <span className="text-xs text-content-tertiary dark:text-gray-500 px-3">
+                    当前设备
+                  </span>
                 ) : (
                   <button
                     onClick={() => handleRemove(d.id)}
@@ -133,7 +146,7 @@ export default function Devices() {
       )}
 
       {/* Hint */}
-      {!loading && devices.length >= 2 && (
+      {maxDevices > 0 && !loading && devices.length >= maxDevices && (
         <p className="text-xs text-content-tertiary dark:text-gray-500 mt-4 leading-relaxed">
           已达设备上限。如需在新设备登录，请先在上方「退出此设备」释放名额。
         </p>

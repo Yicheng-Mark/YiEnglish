@@ -1511,6 +1511,22 @@ describe('GET /api/auth/devices', () => {
     expect(res.status).toBe(200)
     expect(res.body.devices[0]).toMatchObject({ id: 1, name: '未知设备', isCurrent: false })
   })
+
+  it('响应携带真实设备上限 maxDevices（回归：此前前端文案写死 2 台，不限账号误显已达上限）', async () => {
+    setExecuteHandlers([
+      {
+        match: ['AS is_current'],
+        returns: [{ id: 1, device_name: 'Chrome', ip: null, last_active_at: null, is_current: 1 }],
+      },
+      { match: ['max_devices FROM users'], returns: [{ max_devices: 0 }] },
+    ])
+    const app = makeApp()
+    const res = await supertest(app)
+      .get('/api/auth/devices')
+      .set('Cookie', `lf_access_token=${token}; lf_device_id=cookie-device-1`)
+    expect(res.status).toBe(200)
+    expect(res.body.maxDevices).toBe(0)
+  })
 })
 
 // =====================================================================

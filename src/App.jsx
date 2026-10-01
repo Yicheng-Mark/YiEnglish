@@ -213,6 +213,8 @@ function App() {
               <Route path="/typing/:dictId/:chapterId" element={<Typing />} />
               <Route path="/review/setup/:bookId" element={<ReviewSetup />} />
               <Route path="/review/quiz/:bookId" element={<ReviewQuiz />} />
+              {/* 404 兜底：未知路径（含已下线的 /ai-assistant 存量书签）回首页，避免整页空白 */}
+              <Route path="*" element={<Navigate to="/word" replace />} />
             </Route>
           </Route>
         </Routes>

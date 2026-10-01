@@ -102,6 +102,7 @@ export default function PersonalCenter() {
 
   const settingsItems = [
     { label: '学习方法', emoji: '💡', action: () => navigate('/learning-methods') },
+    { label: '每日目标', emoji: '🎯', action: () => setGoalModal(true) },
     { label: '模式切换', emoji: '🎨', action: () => setThemeModal(true) },
     { label: '帮助与反馈', emoji: '💬', action: () => setHelpModal(true) },
     { label: '登录设备管理', emoji: '💻', action: () => navigate('/profile/devices') },

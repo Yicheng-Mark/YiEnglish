@@ -951,7 +951,13 @@ router.get('/devices', authMiddleware, async (req, res, next) => {
        ORDER BY last_active_at DESC`,
       [deviceId, req.userId]
     )
+    // 一并带出设备上限（NULL=跟随全局默认，0=不限），前端文案与「已达上限」提示按真实配额展示
+    const [userRows] = await pool.execute('SELECT max_devices FROM users WHERE id = ?', [
+      req.userId,
+    ])
+    const maxDevices = userRows[0]?.max_devices ?? config.MAX_DEVICES_PER_USER
     res.json({
+      maxDevices,
       devices: rows.map((r) => ({
         id: r.id,
         name: r.device_name || '未知设备',
