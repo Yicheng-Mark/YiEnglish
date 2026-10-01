@@ -142,7 +142,7 @@
 ### 🛡️ 管理后台（/admin）
 仅 `is_admin` 账号可见（非 admin 统一 404 防探测），四 Tab：
 - **用户**：列表 / 到期筛选 / 搜索 / 续期（月 / 季 / 年，`GREATEST(NOW(), 当前到期)` 不吃亏）/ 设备上限调整
-- **激活码**：生成永久 / 月 / 季 / 年卡、停用、发放备注追踪（`lf-` 前缀去易混淆字符）
+- **激活码**：生成永久 / 月 / 季 / 年卡、停用、发放备注追踪（`lf-` 前缀去易混淆字符）；列表一键复制注册链接 `/activate/<code>`，复制后自动标记并显示时间徽章
 - **审计**：`admin_audit_log` 全量后台操作留痕
 - **安全**：管理员 TOTP 两步验证自助开 / 关（RFC 6238 零依赖实现 [server/utils/totp.js](server/utils/totp.js)，密钥 AES-256-GCM 加密存储；每请求查库验权限，收回即时生效）
 
@@ -165,6 +165,7 @@
 | 🎬 65 集真实语料 | 8 种字幕模式 + 字幕点词即查，OSS 自定义域名解决 iOS 内嵌播放 |
 | 🔐 完整账号体系 | 默认 2 台设备上限（可按账号覆盖）+ 激活码（永久 / 月 / 季 / 年卡）+ 体验码 + 找回密码双要素，到期三道闸强制下线 |
 | 🛡️ 管理后台 + 词库门禁 | /admin 用户 / 激活码 / 审计 / TOTP 四 Tab；词库 JSON 走认证接口下发（匿名 401、体验账号前 5 章裁剪） |
+| ⚡ 性能工程 | 词表索引空闲低优先级预热、错题本弹窗虚拟列表 + Map 索引（2000 词毫秒级打开）、复习卡 IDB bulkPut 合批落盘 |
 | 🎨 2 套主题 | 明亮 / 暖色，CSS 变量驱动全局换肤 |
 | 📱 深度移动端适配 | UA + 触控 + 屏幕尺寸 + 指针类型多维检测，平板横竖屏自动切换（运行时分流，单构建产物） |
 | 💾 离线可用 + 服务端同步 | IndexedDB + localStorage 双存储，登录后跨设备同步 |
@@ -174,7 +175,7 @@
 
 ## 📚 词库数据
 
-25 本词库，共 **95,352 词**（全库去重后 30,709 个唯一词），全部按 **25 词/章** 强制切分。词库 JSON 不打入前端 bundle，也**不再静态直出**：统一走认证接口 `GET /api/dictionaries/:file` 下发——匿名 401、体验账号拿前 5 章裁剪词典、正式账号拿全量（`Cache-Control: private` + ETag 协商缓存）。全库去重合并索引 [public/dictionaries/word-index.json](public/dictionaries/word-index.json)（`npm run dict:index` 生成）是语料 / 阅读 / 搜词的唯一数据源，同样经该接口认证下发，体验用户由服务端透明换发体验版 `word-index-trial.json`，加载失败自动回退逐册拉取。
+25 本词库，共 **95,352 词**（全库去重后 30,748 个唯一词），全部按 **25 词/章** 强制切分。词库 JSON 不打入前端 bundle，也**不再静态直出**：统一走认证接口 `GET /api/dictionaries/:file` 下发——匿名 401、体验账号拿前 5 章裁剪词典、正式账号拿全量（`Cache-Control: private` + ETag 协商缓存）。全库去重合并索引 [public/dictionaries/word-index.json](public/dictionaries/word-index.json)（`npm run dict:index` 生成）是语料 / 阅读 / 搜词的唯一数据源，同样经该接口认证下发，体验用户由服务端透明换发体验版 `word-index-trial.json`，加载失败自动回退逐册拉取。
 
 | 分类 | 词库 | 词数 |
 |:---|:---|---:|
@@ -296,6 +297,9 @@ npm run dev:all
 # 仅前端 / 仅后端
 npm run dev
 npm run server
+
+# 本地验证生产构建（preview 已配 /api 代理到 3001，后端须在跑）
+npm run build && npm run preview
 ```
 
 > ⚠️ **MySQL80 须先以管理员权限启动**（系统服务或手动提权），否则后端起不来。
@@ -335,8 +339,8 @@ npm run lint              # eslint（flat config）
 npm run format            # prettier 格式化
 ```
 
-- **测试**：Vitest + Testing Library + jsdom（前端），supertest（后端路由）。
-- **质量门禁**：eslint + prettier + husky + commitlint（Conventional Commits）+ lint-staged，提交时自动 lint / format。
+- **测试**：Vitest + Testing Library + jsdom（前端），supertest（后端路由）；全库 1350+ 用例，CI 带覆盖率门禁（v8 provider，语句 / 分支 / 函数 / 行四轴阈值，低于阈值即部署中止）。
+- **质量门禁**：eslint（已清零至 0 警告）+ prettier + husky + commitlint（Conventional Commits）+ lint-staged，提交时自动 lint / format。
 
 ---
 
