@@ -1,5 +1,6 @@
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom'
 import { useState, useEffect } from 'react'
+import { toast } from 'sonner'
 import { loadDictionary, getCached } from '../utils/loadDictionary.js'
 import { getMeta } from '../dictionaries/meta.js'
 import { unlockAudio } from '../utils/audioContext.js'
@@ -170,8 +171,11 @@ export default function ChapterSelect() {
                   return
                 try {
                   await resetProgress(dictId)
-                } catch (e) {
-                  console.warn('Server reset failed:', e)
+                } catch {
+                  // 服务端重置失败不动本地：本地与服务端同进退，防止「本地已清、
+                  // 刷新后服务端旧进度合并回来复活」的自相矛盾展示
+                  toast.error('重置失败，请检查网络后重试')
+                  return
                 }
                 // 本地（内存/localStorage/IDB）同步清理，防止残留数据复活进度
                 clearLocalProgress(dictId)

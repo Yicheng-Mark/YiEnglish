@@ -17,8 +17,16 @@ async function checkLoginRateLimit(username, ip) {
   }
 
   const [ipRows] = await pool.execute(
+    // IP 维度只计登录路径的失败：register:/recover:/demo_redeem: 前缀的功能行
+    // 不算进来。修复前 demo 兑换的每日/终身/已体验拒绝会在此累计——NAT 出口
+    // 20 条/15min 即让全出口登不上 login/register/recover（正常用户重试即可触发）。
+    // 伪造含前缀的用户名登录不构成绕过：合法用户名不含 ':'（validateUsername），
+    // 带前缀的登录尝试永远打不中真实账号，真实账号的爆破仍全量计数
     `SELECT COUNT(*) AS cnt FROM login_attempts
-     WHERE ip_address = ? AND success = 0 AND created_at > NOW() - INTERVAL 15 MINUTE`,
+     WHERE ip_address = ? AND success = 0 AND created_at > NOW() - INTERVAL 15 MINUTE
+       AND identifier NOT LIKE 'demo_redeem:%'
+       AND identifier NOT LIKE 'register:%'
+       AND identifier NOT LIKE 'recover:%'`,
     [ip]
   )
   if (ipRows[0].cnt >= config.LOGIN_RATE_LIMIT_MAX * 4) {

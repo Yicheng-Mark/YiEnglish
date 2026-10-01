@@ -74,9 +74,11 @@ export function calculateStreak(dailyMap, dailyGoalMinutes = 30) {
     return wd <= today && hasStudy(dayKey(wd))
   })
 
-  // 5. 今日目标进度
+  // 5. 今日目标进度（0/NaN 等非法目标回退默认 30，避免 todayProgress 变 NaN 或恒 100%）
+  const goalMinutes =
+    Number.isFinite(dailyGoalMinutes) && dailyGoalMinutes > 0 ? dailyGoalMinutes : 30
   const todayGoalSeconds = dailyMap[todayStr] || 0
-  const todayGoalTarget = dailyGoalMinutes * 60
+  const todayGoalTarget = goalMinutes * 60
   const todayProgress = Math.min(1, todayGoalSeconds / todayGoalTarget)
 
   return { current, longest, weeklyDots, todayGoalSeconds, todayGoalTarget, todayProgress }
@@ -96,7 +98,8 @@ function getMonday(d) {
 }
 
 function isConsecutive(a, b) {
-  const da = new Date(a), db = new Date(b)
+  const da = new Date(a),
+    db = new Date(b)
   const diff = (db - da) / 86400000
   return diff === 1
 }

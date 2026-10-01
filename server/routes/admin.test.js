@@ -324,6 +324,24 @@ describe('POST /api/admin/users/:id/max-devices', () => {
     const ok = await supertest(makeApp()).post('/api/admin/users/42/max-devices').send({ value: 3 })
     expect(ok.status).toBe(200)
   })
+
+  it('同值幂等重提交（affectedRows=0 但行存在）→ 200 落审计，不误报 404（回归）', async () => {
+    // 修复前：同值重复提交且与该行上次更新同秒时 MySQL 报 0 受影响行，
+    // 被误判「用户不存在」——重复设置设备上限是管理后台高频操作
+    setExecuteHandlers([
+      { match: ['SELECT is_admin FROM users'], returns: [{ is_admin: 1 }] },
+      { match: ['UPDATE users SET max_devices'], returns: { affectedRows: 0 } },
+      { match: ['SELECT 1 FROM users WHERE id'], returns: [{ 1: 1 }] },
+      { match: ['INSERT INTO admin_audit_log'], returns: { affectedRows: 1 } },
+    ])
+    const res = await supertest(makeApp())
+      .post('/api/admin/users/42/max-devices')
+      .send({ value: 3 })
+    expect(res.status).toBe(200)
+    expect(
+      mockExecute.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO admin_audit_log'))
+    ).toBe(true)
+  })
 })
 
 // =====================================================================
@@ -521,6 +539,23 @@ describe('POST /api/admin/codes/:id/link-copied', () => {
     expect(bad.status).toBe(400)
     const gone = await supertest(makeApp()).post('/api/admin/codes/11/link-copied')
     expect(gone.status).toBe(404)
+  })
+
+  it('同秒双击复制（affectedRows=0 但码存在）→ 200 幂等打点，不误报 404（回归）', async () => {
+    // 修复前：link_copied_at 未变时 MySQL 报 0 受影响行 → 404「码不存在」——
+    // 「复制注册链接」按钮双击正是该端点的高频场景
+    setExecuteHandlers([
+      { match: ['SELECT is_admin FROM users'], returns: [{ is_admin: 1 }] },
+      { match: ['UPDATE experience_codes'], returns: { affectedRows: 0 } },
+      { match: ['SELECT 1 FROM experience_codes WHERE id'], returns: [{ 1: 1 }] },
+      { match: ['INSERT INTO admin_audit_log'], returns: { affectedRows: 1 } },
+    ])
+    const res = await supertest(makeApp()).post('/api/admin/codes/11/link-copied')
+    expect(res.status).toBe(200)
+    const auditCall = mockExecute.mock.calls.find(([sql]) =>
+      String(sql).includes('INSERT INTO admin_audit_log')
+    )
+    expect(auditCall[1][1]).toBe('copy_code')
   })
 })
 

@@ -1,5 +1,4 @@
 import { useCallback, useRef } from 'react'
-import { saveLocalProgress } from '../utils/localProgress.js'
 
 /**
  * useTypingGestures —— 从 Typing.jsx 机械抽离的移动端触摸手势处理。
@@ -20,9 +19,7 @@ import { saveLocalProgress } from '../utils/localProgress.js'
  * @param {Function} opts.jumpTo
  * @param {boolean} opts.keyboardActive
  * @param {Function} opts.setKeyboardActive
- * @param {object} opts.currentWord
- * @param {string} opts.dictId
- * @param {string|number} opts.chapterId
+ * @param {Function} opts.onSkipWord 左滑跳词回调：本地进度 + 服务端缓冲双记（Typing.jsx handleSkipWord）
  * @param {React.RefObject<HTMLInputElement>} opts.hiddenInputRef
  */
 export default function useTypingGestures({
@@ -33,9 +30,7 @@ export default function useTypingGestures({
   jumpTo,
   keyboardActive,
   setKeyboardActive,
-  currentWord,
-  dictId,
-  chapterId,
+  onSkipWord,
   hiddenInputRef,
 }) {
   const touchStartRef = useRef(null)
@@ -73,7 +68,8 @@ export default function useTypingGestures({
         }, 350)
         if (dx > 0 && wordIndex > 0) jumpTo(wordIndex - 1)
         else if (dx < 0 && wordIndex < wordsLength - 1) {
-          if (currentWord) saveLocalProgress(dictId, Number(chapterId), [currentWord.name])
+          // 与桌面 Tab 跳词同一回调：本地 lf_progress 与服务端 completedBuffer 同记
+          onSkipWord?.()
           jumpTo(wordIndex + 1)
         }
         return
@@ -97,9 +93,7 @@ export default function useTypingGestures({
       wordsLength,
       jumpTo,
       keyboardActive,
-      currentWord,
-      dictId,
-      chapterId,
+      onSkipWord,
       setKeyboardActive,
       hiddenInputRef,
     ]

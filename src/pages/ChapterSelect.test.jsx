@@ -165,7 +165,7 @@ describe('ChapterSelect · 重置进度', () => {
     expect(screen.getAllByText('0%').length).toBe(3)
   })
 
-  it('服务端重置失败 → 本地进度仍清理（不残留）', async () => {
+  it('服务端重置失败 → 本地不同步清理（同进退），toast 报错（回归：修复前本地被清、刷新后服务端旧进度复活）', async () => {
     mocks.getLocalProgress.mockReturnValue({ 1: 4 })
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     mocks.resetProgress.mockRejectedValue(new Error('server down'))
@@ -173,8 +173,10 @@ describe('ChapterSelect · 重置进度', () => {
     expect(await screen.findByText('已学 4 / 8 词')).toBeTruthy()
 
     fireEvent.click(screen.getByText('重置进度'))
-    await waitFor(() => expect(mocks.clearLocalProgress).toHaveBeenCalledWith('cet4'))
-    expect(await screen.findByText('已学 0 / 8 词')).toBeTruthy()
+    await waitFor(() => expect(mocks.resetProgress).toHaveBeenCalledWith('cet4'))
+    expect(mocks.clearLocalProgress).not.toHaveBeenCalled()
+    // 进度维持原展示，不出现「已清零但服务端没清」的自相矛盾
+    expect(screen.getByText('已学 4 / 8 词')).toBeTruthy()
   })
 })
 

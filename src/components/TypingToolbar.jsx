@@ -148,7 +148,7 @@ const TypingToolbar = memo(function TypingToolbar({
                         <button
                           key={ch.id}
                           onClick={() => switchChapter(ch.id)}
-                          className={`dropdown-item ${ch.id === currentChapterId ? 'dropdown-item-active' : 'dropdown-item-inactive'}`}
+                          className={`dropdown-item ${ch.id === Number(currentChapterId) ? 'dropdown-item-active' : 'dropdown-item-inactive'}`}
                         >
                           {ch.name}
                         </button>

@@ -1961,13 +1961,17 @@ describe('管理员 TOTP 两步验证', () => {
     const secret = generateTotpSecret()
     const code = currentCode(secret)
     // 认领状态机：第一次 UPDATE totp_last_counter affectedRows=1（认领成功），
-    // 第二次 0（计数器已被消费 → 重放）
+    // 第二次 0（计数器已被消费 → 重放）。认领在设备名额事务内执行（走事务连接）
     let claimed = false
     setExecuteHandlers([
       {
         match: ['FROM users WHERE username = ?'],
         returns: [adminRow(encryptTotpSecret(secret))],
       },
+    ])
+    setConnectionHandlers([
+      { match: ['SELECT max_devices FROM users'], returns: [{ max_devices: null }] },
+      { match: ['SELECT COUNT(*) AS cnt'], returns: [{ cnt: 0 }] },
       {
         match: ['totp_last_counter'],
         returns: () => {
@@ -1976,10 +1980,6 @@ describe('管理员 TOTP 两步验证', () => {
           return { affectedRows: 1 }
         },
       },
-    ])
-    setConnectionHandlers([
-      { match: ['SELECT max_devices FROM users'], returns: [{ max_devices: null }] },
-      { match: ['SELECT COUNT(*) AS cnt'], returns: [{ cnt: 0 }] },
       { match: ['DELETE FROM refresh_tokens WHERE user_id'], returns: { affectedRows: 0 } },
       { match: ['INSERT INTO refresh_tokens'], returns: { insertId: 1, affectedRows: 1 } },
     ])
@@ -1993,6 +1993,48 @@ describe('管理员 TOTP 两步验证', () => {
       .send({ username: 'theadmin', password: VALID_PASSWORD, totpCode: code })
     expect(second.status).toBe(401)
     expect(second.body.code).toBe('TOTP_INVALID')
+  })
+
+  it('login：设备上限 403 不烧掉 TOTP 一次性验证码（认领挪到名额检查之后，回归）', async () => {
+    const secret = generateTotpSecret()
+    const code = currentCode(secret)
+    // 修复前：认领先于设备名额检查执行——403 拒绝后验证码已被消费，
+    // 管理员腾出名额在同一 30s 窗口内重试只能干等下一窗
+    const claimCalls = []
+    setExecuteHandlers([
+      {
+        match: ['FROM users WHERE username = ?'],
+        returns: [adminRow(encryptTotpSecret(secret))],
+      },
+    ])
+    let deviceCnt = 2
+    setConnectionHandlers([
+      { match: ['SELECT max_devices FROM users'], returns: [{ max_devices: null }] },
+      { match: ['SELECT COUNT(*) AS cnt'], returns: () => [{ cnt: deviceCnt }] },
+      {
+        match: ['totp_last_counter'],
+        returns: () => {
+          claimCalls.push(1)
+          return { affectedRows: 1 }
+        },
+      },
+      { match: ['DELETE FROM refresh_tokens WHERE user_id'], returns: { affectedRows: 0 } },
+      { match: ['INSERT INTO refresh_tokens'], returns: { insertId: 1, affectedRows: 1 } },
+    ])
+    const app = makeApp()
+
+    const first = await supertest(app)
+      .post('/api/auth/login')
+      .send({ username: 'theadmin', password: VALID_PASSWORD, totpCode: code })
+    expect(first.status).toBe(403)
+    expect(first.body.code).toBe('DEVICE_LIMIT_REACHED')
+    expect(claimCalls).toHaveLength(0) // 403 路径未触碰认领计数器
+
+    deviceCnt = 0 // 到旧设备退出腾出名额，同窗内用同一张仍有效的验证码重试
+    const second = await supertest(app)
+      .post('/api/auth/login')
+      .send({ username: 'theadmin', password: VALID_PASSWORD, totpCode: code })
+    expect(second.status).toBe(200)
   })
 
   it('recover-reset：同一验证码同窗重放 → 第二次 401 TOTP_INVALID（不写新密码）', async () => {

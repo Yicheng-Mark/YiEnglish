@@ -33,11 +33,14 @@ const {
 } = require('./rateLimit')
 
 // execute 按 SQL 形状/参数分发：login (用户名,IP) 对维度 / login IP 维度 / register 维度
-// （register 的标识只出现在绑定参数 `register:<ip>` 中，SQL 字符串不含它）
+// （register 的标识只出现在绑定参数 `register:<ip>` 中，SQL 字符串不含它）。
+// IP 维度查询含 identifier NOT LIKE（排除 demo_redeem:/register:/recover: 功能行），
+// 用它与对维度查询的 identifier = ? 区分
 function setCounts({ loginPair = 0, loginIp = 0, register = 0 } = {}) {
   mockExecute.mockImplementation(async (sql, params) => {
     const s = String(sql)
-    if (s.includes('identifier') && s.includes('ip_address')) return [[{ cnt: loginPair }], []]
+    if (s.includes('identifier = ?') && s.includes('ip_address')) return [[{ cnt: loginPair }], []]
+    if (s.includes('identifier NOT LIKE')) return [[{ cnt: loginIp }], []]
     if (s.includes('ip_address')) return [[{ cnt: loginIp }], []]
     if (Array.isArray(params) && String(params[0]).startsWith('register:')) {
       return [[{ cnt: register }], []]
@@ -74,7 +77,7 @@ describe('checkLoginRateLimit', () => {
     // 旧实现只按 identifier 计数：受害者会被同一计数连带锁死（本用例在旧代码下必失败）。
     mockExecute.mockImplementation(async (sql, params) => {
       const s = String(sql)
-      if (s.includes('identifier') && s.includes('ip_address')) {
+      if (s.includes('identifier = ?') && s.includes('ip_address')) {
         const cnt = params[0] === 'alice' && params[1] === '2.2.2.2' ? 5 : 0
         return [[{ cnt }], []]
       }
@@ -82,6 +85,25 @@ describe('checkLoginRateLimit', () => {
     })
     await expect(checkLoginRateLimit('alice', '2.2.2.2')).rejects.toMatchObject({ status: 429 })
     await expect(checkLoginRateLimit('alice', '9.9.9.9')).resolves.toBeUndefined()
+  })
+
+  it('IP 维度不计 demo_redeem:/register:/recover: 功能行（NAT 出口防误锁，回归）', async () => {
+    // 修复前：demo 兑换的每日/终身/已体验拒绝都写 failure 行，且 IP 维度查询不筛
+    // identifier——NAT 出口 15min 累计 20 条即锁死全出口的 login/register/recover
+    let ipDimSql = null
+    mockExecute.mockImplementation(async (sql) => {
+      const s = String(sql)
+      if (s.includes('identifier = ?')) return [[{ cnt: 0 }], []]
+      if (s.includes('identifier NOT LIKE')) {
+        ipDimSql = s
+        return [[{ cnt: 0 }], []]
+      }
+      return [[{ cnt: 0 }], []]
+    })
+    await expect(checkLoginRateLimit('alice', '1.1.1.1')).resolves.toBeUndefined()
+    expect(ipDimSql).toContain("NOT LIKE 'demo_redeem:%'")
+    expect(ipDimSql).toContain("NOT LIKE 'register:%'")
+    expect(ipDimSql).toContain("NOT LIKE 'recover:%'")
   })
 })
 

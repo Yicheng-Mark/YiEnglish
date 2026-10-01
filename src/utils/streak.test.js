@@ -126,3 +126,28 @@ describe('calculateStreak · longest 与 weeklyDots', () => {
     expect(r.weeklyDots).toEqual([true, false, true, false, false, true, false])
   })
 })
+
+describe('calculateStreak · 非法每日目标兜底（回归）', () => {
+  // 修复前：dailyGoalMinutes 为 0 时 todayProgress 恒 1（x/0=Infinity）、
+  // 为 NaN 时 todayProgress 为 NaN，周进度环直接显示异常
+  it('dailyGoalMinutes 为 0 → 回退默认 30 分钟', () => {
+    vi.setSystemTime(TODAY)
+    const r = calculateStreak({ '2026-06-20': 600 }, 0)
+    expect(r.todayGoalTarget).toBe(1800)
+    expect(r.todayProgress).toBeCloseTo(600 / 1800)
+  })
+
+  it('dailyGoalMinutes 为 NaN → 回退默认 30 分钟，progress 不为 NaN', () => {
+    vi.setSystemTime(TODAY)
+    const r = calculateStreak({ '2026-06-20': 1800 }, NaN)
+    expect(r.todayGoalTarget).toBe(1800)
+    expect(r.todayProgress).toBe(1)
+  })
+
+  it('合法目标不受兜底影响', () => {
+    vi.setSystemTime(TODAY)
+    const r = calculateStreak({ '2026-06-20': 600 }, 60)
+    expect(r.todayGoalTarget).toBe(3600)
+    expect(r.todayProgress).toBeCloseTo(600 / 3600)
+  })
+})

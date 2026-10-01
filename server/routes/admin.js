@@ -26,6 +26,13 @@ function toInt(v, fallback) {
   return Number.isFinite(n) ? n : fallback
 }
 
+// 行存在性检查：幂等 UPDATE 同值重提交时 MySQL 报 0 受影响行，用它区分
+//「已生效的重复操作」与「目标确实不存在」
+async function userExists(userId) {
+  const [rows] = await pool.execute('SELECT 1 FROM users WHERE id = ?', [userId])
+  return rows.length > 0
+}
+
 // 分页参数：page 从 1 起，pageSize 默认 20 上限 100
 function parsePaging(query) {
   const page = Math.max(1, toInt(query.page, 1))
@@ -176,7 +183,11 @@ router.post('/users/:id/max-devices', authMiddleware, requireAdmin, async (req, 
         'UPDATE users SET max_devices = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
         [userId]
       )
-      if (nullResult.affectedRows === 0) return res.status(404).json({ error: '用户不存在' })
+      // 同值重复提交（且与该行上次更新同秒）时 MySQL 报 0 受影响行：先确认行
+      // 存在再定 404，幂等重复不应误报「用户不存在」
+      if (nullResult.affectedRows === 0 && !(await userExists(userId))) {
+        return res.status(404).json({ error: '用户不存在' })
+      }
       await writeAudit(req, 'set_max_devices', 'user', userId, { value: null })
       return res.json({ ok: true })
     }
@@ -186,7 +197,9 @@ router.post('/users/:id/max-devices', authMiddleware, requireAdmin, async (req, 
       'UPDATE users SET max_devices = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
       [v, userId]
     )
-    if (result.affectedRows === 0) return res.status(404).json({ error: '用户不存在' })
+    if (result.affectedRows === 0 && !(await userExists(userId))) {
+      return res.status(404).json({ error: '用户不存在' })
+    }
     await writeAudit(req, 'set_max_devices', 'user', userId, { value: v })
     res.json({ ok: true })
   } catch (err) {
@@ -337,7 +350,12 @@ router.post('/codes/:id/link-copied', authMiddleware, requireAdmin, async (req, 
       'UPDATE experience_codes SET link_copied_at = NOW() WHERE id = ?',
       [codeId]
     )
-    if (result.affectedRows === 0) return res.status(404).json({ error: '码不存在' })
+    // 同秒双击复制是幂等打点的高频场景：值未变时 MySQL 报 0 受影响行，仅当行
+    // 真不存在才 404
+    if (result.affectedRows === 0) {
+      const [exists] = await pool.execute('SELECT 1 FROM experience_codes WHERE id = ?', [codeId])
+      if (exists.length === 0) return res.status(404).json({ error: '码不存在' })
+    }
     await writeAudit(req, 'copy_code', 'code', codeId, null)
     res.json({ ok: true })
   } catch (err) {

@@ -30,6 +30,17 @@ describe('splitSqlStatements · 分句', () => {
     expect(splitSqlStatements(sql)).toEqual(["INSERT INTO t (name) VALUES ('it''s;a')"])
   })
 
+  it("\\' 反斜杠转义引号不闭串（转义后的分号仍在字符串内）", () => {
+    // 修复前：'a\'b' 中的 \' 被当串结束符，后续语句边界错判、多语句被合并
+    const sql = "INSERT INTO t VALUES ('a\\'b;c');SELECT 1;"
+    expect(splitSqlStatements(sql)).toEqual(["INSERT INTO t VALUES ('a\\'b;c')", 'SELECT 1'])
+  })
+
+  it('偶数个反斜杠后的引号正常闭串（\\\\ 转义反斜杠 + 真闭引号）', () => {
+    const sql = "INSERT INTO t VALUES ('a\\\\');SELECT 1;"
+    expect(splitSqlStatements(sql)).toEqual(["INSERT INTO t VALUES ('a\\\\')", 'SELECT 1'])
+  })
+
   it('未闭合字符串后的分号被保护到字符串闭合为止（不抛错、不误切）', () => {
     // 引号在行内成对闭合：前半 'a;b' 是字符串，随后 ; 在引号外，可切
     const sql = "INSERT INTO t VALUES ('a;b');SELECT 1;"
@@ -63,6 +74,18 @@ describe('splitSqlStatements · 清洗', () => {
   it('USE 语句过滤', () => {
     const sql = 'USE mydb;\nCREATE TABLE a (id INT);'
     expect(splitSqlStatements(sql)).toEqual(['CREATE TABLE a (id INT)'])
+  })
+
+  it("注释里的引号与分号不再干扰扫描（-- 说明 'xxx'; 的形态）", () => {
+    // 修复前：注释尾部的引号/分号会翻转字符串态或误断句——migrate_admin_totp.sql
+    // 的注释恰好纯注释块才无害；扫描器加注释态后从根上免疫
+    const sql = "-- 说明 'xxx';\nALTER TABLE a ADD c INT;"
+    expect(splitSqlStatements(sql)).toEqual(['ALTER TABLE a ADD c INT'])
+  })
+
+  it('行尾注释（代码后同行的 --）随语句剥离', () => {
+    const sql = 'SELECT 1; -- trailing note\nSELECT 2;'
+    expect(splitSqlStatements(sql)).toEqual(['SELECT 1', 'SELECT 2'])
   })
 
   it('空语句/纯注释段丢弃', () => {

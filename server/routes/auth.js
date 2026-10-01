@@ -27,8 +27,10 @@ const { verifyTotpCounter, decryptTotpSecret } = require('../utils/totp')
 // TOTP 防重放认领（RFC 6238 §5.2：验证成功的验证码不得被第二次接受）：
 // 「计数器严格递增」的原子 UPDATE——并发两个请求携同一码时只放行先到者。
 // affectedRows=0 表示该计数器已被消费（同窗重放）或时钟回拨，按验证失败拒绝。
-async function claimTotpCounter(userId, counter) {
-  const [claim] = await pool.execute(
+async function claimTotpCounter(userId, counter, executor = pool) {
+  // executor 允许传入事务连接：login 的认领发生在设备名额事务内（见 /login），
+  // 走外层 pool 会在 users 行的 FOR UPDATE 锁上自阻塞
+  const [claim] = await executor.execute(
     'UPDATE users SET totp_last_counter = ? WHERE id = ? AND (totp_last_counter IS NULL OR totp_last_counter < ?)',
     [counter, userId, counter]
   )
@@ -350,9 +352,12 @@ router.post('/login', async (req, res, next) => {
     // 管理员两步验证（TOTP）：密码之外还需 6 位动态验证码，防密码泄露后管理端被接管。
     // 缺验证码返回 TOTP_REQUIRED（前端展示输入框重试），错误验证码返回 TOTP_INVALID；
     // 两种失败都计入 login 限流（5 次/15min/用户名），10^6 码空间下爆破不可行。
-    // 防重放：验证命中后按计数器原子认领，同窗内同一码二次使用（肩窥/截屏）按失败拒绝
-    //（RFC 6238 §5.2）；代价是同一 30s 窗口内不能两台设备先后登录，管理员场景可接受。
+    // 防重放：验证命中后按计数器原子认领（RFC 6238 §5.2），同窗内同一码二次使用
+    //（肩窥/截屏）按失败拒绝；代价是同一 30s 窗口内不能两台设备先后登录，可接受。
+    // 认领推迟到下方设备名额事务内（名额检查通过后）：先认领后 403 会白白烧掉
+    // 一次性验证码，管理员腾出名额后在同一 30s 窗口内重试只能干等下一窗。
     // 密钥解密失败（JWT_SECRET 轮换后）等同验证失败——解锁走手工 SQL 置 NULL，见迁移说明。
+    let totpClaimCounter = null
     if (user.is_admin && user.totp_secret) {
       const totpCode = typeof req.body?.totpCode === 'string' ? req.body.totpCode.trim() : ''
       if (!/^\d{6}$/.test(totpCode)) {
@@ -361,10 +366,11 @@ router.post('/login', async (req, res, next) => {
       }
       const secret = decryptTotpSecret(user.totp_secret)
       const matchedCounter = secret ? verifyTotpCounter(secret, totpCode) : null
-      if (matchedCounter === null || !(await claimTotpCounter(user.id, matchedCounter))) {
+      if (matchedCounter === null) {
         await logAttempt(username, ip, false)
         return res.status(401).json({ error: '动态验证码错误', code: 'TOTP_INVALID' })
       }
+      totpClaimCounter = matchedCounter
     }
 
     await logAttempt(username, ip, true)
@@ -403,6 +409,14 @@ router.post('/login', async (req, res, next) => {
           error: `该账号已在 ${cnt} 台其他设备登录（上限 ${deviceLimit} 台），请到已登录设备的「设置-登录设备管理」中退出一台后再试`,
           code: 'DEVICE_LIMIT_REACHED',
         })
+      }
+
+      // TOTP 防重放认领（名额检查通过后，走本事务连接）：认领失败（同窗重放/时钟
+      // 回拨）按 TOTP_INVALID 拒绝并回滚——事务保证「认领」与「发币」同进退
+      if (totpClaimCounter !== null && !(await claimTotpCounter(user.id, totpClaimCounter, conn))) {
+        await conn.rollback()
+        await logAttempt(username, ip, false)
+        return res.status(401).json({ error: '动态验证码错误', code: 'TOTP_INVALID' })
       }
 
       // 顺带回收该账号已过期的会话行（过期行不占名额，纯清理）
@@ -864,6 +878,18 @@ router.post('/recover-reset', async (req, res, next) => {
       return res.status(401).json({ error: '账号已到期', code: 'SUBSCRIPTION_EXPIRED' })
     }
 
+    // 唯一性预检（排除自身，仅在要求改名时）——放在 TOTP 认领之前：409 拒绝
+    // 不应烧掉一次性验证码（认领后失败，管理员须干等下一 30s 窗口）
+    if (wantRename) {
+      const [existing] = await pool.execute('SELECT id FROM users WHERE username = ? AND id != ?', [
+        newUsername.trim(),
+        userId,
+      ])
+      if (existing.length > 0) {
+        return res.status(409).json({ error: '用户名已被占用' })
+      }
+    }
+
     // 管理员两步验证（与 login 同款，含防重放认领）：管理员账号经找回路径重置也必须
     // 出示动态验证码，否则「码 + 用户名」两要素对启用 2FA 的管理员仍不构成完整接管，
     // 规则出现豁口。重放（已用过的验证码）同样拒绝——找回是接管入口，要求最严
@@ -878,17 +904,6 @@ router.post('/recover-reset', async (req, res, next) => {
       if (matchedCounter === null || !(await claimTotpCounter(userId, matchedCounter))) {
         await logAttempt(codeKey, ip, false)
         return res.status(401).json({ error: '动态验证码错误', code: 'TOTP_INVALID' })
-      }
-    }
-
-    // 唯一性预检（排除自身，仅在要求改名时）
-    if (wantRename) {
-      const [existing] = await pool.execute('SELECT id FROM users WHERE username = ? AND id != ?', [
-        newUsername.trim(),
-        userId,
-      ])
-      if (existing.length > 0) {
-        return res.status(409).json({ error: '用户名已被占用' })
       }
     }
 

@@ -228,7 +228,9 @@ export function addToErrorBook({ word, trans, notation, dictName }) {
     const existing = nameIndex.get(word)
     if (existing) {
       existing.wrongCount = (existing.wrongCount || 1) + 1
-      existing.trans = Array.isArray(trans) ? trans : trans ? trans.split('; ') : []
+      // trans 空值（undefined/''）时保留存量释义，避免无释义调用方清空已有数据
+      if (Array.isArray(trans)) existing.trans = trans
+      else if (trans) existing.trans = trans.split('; ')
       existing.notation = notation || existing.notation
       existing.dictName = dictName || existing.dictName
       existing.lastWrongTime = Date.now()

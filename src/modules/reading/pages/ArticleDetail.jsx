@@ -4,11 +4,13 @@ import { ArrowLeft, Bookmark, ChevronDown, FileText, MapPin } from 'lucide-react
 import { useReadingStore } from '../hooks/useReadingStore'
 import useStudyTracker from '../hooks/useStudyTracker'
 import { loadDictionary } from '../../../utils/loadDictionary.js'
-import { loadWordIndex, indexEntryToWord, DICT_IDS } from '../../../utils/dictWordMap.js'
-
-// 阅读页查词 Map 的模块级缓存：构建一次约 3 万词条（主线程数十毫秒），
-// 会话内往返文章页复用；数据本身随页面刷新重新拉取，不存在跨会话过期问题
-let articleWordMapCache = null
+import {
+  loadWordIndex,
+  indexEntryToWord,
+  DICT_IDS,
+  getArticleWordMapCache,
+  setArticleWordMapCache,
+} from '../../../utils/dictWordMap.js'
 import {
   addToReadingWordBook,
   isInReadingWordBook,
@@ -187,9 +189,12 @@ export default function ArticleDetail() {
     const dictIds = DICT_IDS
     ;(async () => {
       // 命中模块级缓存直接复用：每次进入文章页同步遍历 3 万词条建 Map，
-      // 列表↔文章往返的首帧卡顿源头（word-index.json 本身已有 fetch 缓存）
-      if (articleWordMapCache) {
-        if (!cancelled) setWordMap(articleWordMapCache)
+      // 列表↔文章往返的首帧卡顿源头（word-index.json 本身已有 fetch 缓存）。
+      // 缓存挂在 dictWordMap.js：登出/切号时随 resetDictWordMapCache 失效
+      //（Map 按身份裁剪，SPA 内切号不刷新页面，防跨账号沿用）
+      const cached = getArticleWordMapCache()
+      if (cached) {
+        if (!cancelled) setWordMap(cached)
         return
       }
       try {
@@ -204,7 +209,7 @@ export default function ArticleDetail() {
           map.set(key, indexEntryToWord(key, winner))
         }
         if (map.size === 0) throw new Error('word-index 为空')
-        articleWordMapCache = map
+        setArticleWordMapCache(map)
         if (!cancelled) setWordMap(map)
       } catch {
         // 回退：旧全量逐词典路径
@@ -222,7 +227,7 @@ export default function ArticleDetail() {
             })
           })
         })
-        articleWordMapCache = map
+        setArticleWordMapCache(map)
         setWordMap(map)
       }
     })()

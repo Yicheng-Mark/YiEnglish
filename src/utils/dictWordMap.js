@@ -165,6 +165,21 @@ export function getDictWordMapSync() {
   return dictWordMap
 }
 
+// —— 阅读页查词 Map 的持有者 ——————————————————————
+// ArticleDetail 构建的 3 万词条 Map 缓存在模块级（往返文章页免重建，主线程数十毫秒）。
+// 持有者放本模块而非页面文件：AuthContext 登出时要 reset 它，直接 import 页面文件
+// 会把懒加载的阅读模块拽进主 bundle（无循环依赖，但破坏代码分割）。Map 构建自
+// 按身份下发的 word-index（体验版裁剪），随 resetDictWordMapCache 一并失效
+let articleWordMapCache = null
+
+export function getArticleWordMapCache() {
+  return articleWordMapCache
+}
+
+export function setArticleWordMapCache(map) {
+  articleWordMapCache = map
+}
+
 // 登出/账号切换时清空词表与索引缓存：索引与词典均经认证下发，跨账号沿用
 // 旧缓存会把上一个账号（如体验号裁剪版）的数据喂给新会话。下次使用时重新拉取
 export function resetDictWordMapCache() {
@@ -172,4 +187,5 @@ export function resetDictWordMapCache() {
   dictWordMap = null
   wordIndexCache = null
   wordIndexPending = null
+  articleWordMapCache = null
 }

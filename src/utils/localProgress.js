@@ -1,6 +1,12 @@
 import { idbPut, idbDelete } from './idb.js'
 
 const PROGRESS_KEY = 'lf_progress'
+// 进度属主标记：lf_progress 与账号绑定。同浏览器登出换号时，盘上数据若
+// 属于其他账号，ensureCache 视为空——否则上一账号的进度会经 ChapterSelect
+// 的 max 合并永久压进新账号（词本类由登录时服务端覆盖式下拉防串，进度没有
+// 覆盖下拉，走属主隔离）。无标记的存量数据视为本人（升级路径，首次落盘即打标）
+const OWNER_KEY = 'lf_progress_owner'
+let _owner = null
 
 // 内存缓存：{ "dictId:chapterId": [word1, word2] }
 // 打字时每完成一个单词都会走 saveLocalProgress，若每次都全量 stringify +
@@ -20,7 +26,14 @@ function ensureCache() {
   if (_cache !== null) return
   try {
     const raw = localStorage.getItem(PROGRESS_KEY)
-    _cache = raw ? JSON.parse(raw) : {}
+    // 无标记（存量数据/未绑定身份）视为本人：仅当标记存在且属于其他账号时才隔离
+    const storedOwner = localStorage.getItem(OWNER_KEY)
+    if (raw && _owner !== null && storedOwner !== null && storedOwner !== _owner) {
+      // 盘上进度属于其他账号：不 bootstrap 给当前账号
+      _cache = {}
+    } else {
+      _cache = raw ? JSON.parse(raw) : {}
+    }
   } catch {
     _cache = {}
   }
@@ -39,6 +52,8 @@ function writeStorageNow() {
   if (_cache === null) return
   try {
     localStorage.setItem(PROGRESS_KEY, JSON.stringify(_cache))
+    // 落盘同步打属主标记：下次登出换号时按标记判定归属
+    if (_owner !== null) localStorage.setItem(OWNER_KEY, _owner)
     persistDirty = false
   } catch (e) {
     console.warn('[localProgress] persist error', e)
@@ -127,11 +142,23 @@ export function resetLocalProgressCache() {
   if (_cache !== null) persistNow()
   persistDirty = false
   _cache = null
+  // 解绑属主：下次 bindLocalProgressOwner（登录/会话恢复）重新绑定
+  _owner = null
   if (persistTimer) {
     clearTimeout(persistTimer)
     persistTimer = null
   }
   pendingIdbKeys.clear()
+}
+
+// 登录/会话恢复成功后绑定进度属主（AuthContext syncWordBooksFromServer 调用）：
+// 盘上数据属于其他账号时立即清空并打上当前账号标记，关闭「旧数据无标记被
+// 下一账号沿用」的窗口；同账号重绑则原样保留（断网期间的本地进度靠 max 合并找回）
+export function bindLocalProgressOwner(ownerId) {
+  _owner = ownerId == null ? null : String(ownerId)
+  if (_owner === null) return
+  ensureCache()
+  persistNow()
 }
 
 // 重置某词库的全部本地进度（ChapterSelect「重置进度」用）：

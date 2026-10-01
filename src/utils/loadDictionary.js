@@ -58,6 +58,17 @@ const cache = new Map()
 // in-flight 去重：并发调用同一词典共享同一次 fetch + JSON.parse。
 // 首页 hover 预取与搜索批量建索引并发时，避免同一多 MB JSON 被拉取解析两遍。
 const pending = new Map()
+// 缓存世代：登出/切号时递增。词典按登录身份下发（体验号只拿前 5 章裁剪版），
+// 复位缓存后旧身份的在途请求迟到时不得把裁剪版/全量写回新会话的 cache
+let epoch = 0
+
+// 登出/切号时失效全部词典缓存（AuthContext resetAllLocalCaches 调用）。
+// 只清还不够：迟到的旧 loader 仍会在 .then 里 cache.set 旧身份数据，epoch 守卫拦下
+export function resetDictionaryCache() {
+  epoch++
+  cache.clear()
+  pending.clear()
+}
 
 const noCacheIds = new Set([
   'error-book',
@@ -107,11 +118,17 @@ export async function loadDictionary(id) {
   })()
   if (!noCacheIds.has(id)) {
     pending.set(id, load)
+    const loadEpoch = epoch
     load
-      .then((result) => cache.set(id, result))
+      .then((result) => {
+        // 登出/切号后迟到的旧身份响应：丢弃，不得写入新会话的缓存
+        if (loadEpoch === epoch) cache.set(id, result)
+      })
       // 失败不进缓存，允许下次重试（如瞬时断网恢复后）
       .catch(() => {})
-      .finally(() => pending.delete(id))
+      .finally(() => {
+        if (loadEpoch === epoch) pending.delete(id)
+      })
   }
   return load
 }

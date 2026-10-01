@@ -327,6 +327,28 @@ export default function Typing() {
     handleCompositionEnd,
   } = useTypingInput({ isFinished, handleInput, hiddenInputRef })
 
+  // 跳词（桌面 Tab/→、移动端左滑）双通道共用：本地 lf_progress 与服务端
+  // completedBuffer 必须同记，否则服务器进度落后，换设备重拉后跳过的词会"回退"。
+  // 词本/复习模式服务端不记进度，也不进缓冲（flush 对这些模式是 no-op）
+  const handleSkipWord = useCallback(() => {
+    if (!currentWord) return
+    saveLocalProgress(dictId, Number(chapterId), [currentWord.name])
+    if (!isErrorBookMode && !isWordBookMode && !isReviewMode) {
+      completedBufferRef.current.push(currentWord.name)
+      if (completedBufferRef.current.length >= 5) {
+        flushServerProgress()
+      }
+    }
+  }, [
+    currentWord,
+    dictId,
+    chapterId,
+    isErrorBookMode,
+    isWordBookMode,
+    isReviewMode,
+    flushServerProgress,
+  ])
+
   // 移动端触摸手势（机械抽离自原内联代码，逻辑逐行对应）
   const { touchStartRef, suppressClickRef, handleTouchStart, handleTouchEnd } = useTypingGestures({
     isMobile,
@@ -336,9 +358,7 @@ export default function Typing() {
     jumpTo,
     keyboardActive,
     setKeyboardActive,
-    currentWord,
-    dictId,
-    chapterId,
+    onSkipWord: handleSkipWord,
     hiddenInputRef,
   })
 
@@ -444,18 +464,7 @@ export default function Typing() {
         return
       if (e.key === 'Tab' || e.key === 'ArrowRight') {
         e.preventDefault()
-        if (currentWord) {
-          saveLocalProgress(dictId, Number(chapterId), [currentWord.name])
-          // 跳词与正常完成（handleWordComplete）保持两侧一致：本地记了进度，
-          // 服务端缓冲也要同时记，否则服务器进度落后、重新拉取后跳过的词会"回退"。
-          // 词本/复习模式服务端不记进度，也不进缓冲（flush 对这些模式是 no-op）
-          if (!isErrorBookMode && !isWordBookMode && !isReviewMode) {
-            completedBufferRef.current.push(currentWord.name)
-            if (completedBufferRef.current.length >= 5) {
-              flushServerProgress()
-            }
-          }
-        }
+        handleSkipWord()
         if (wordIndex < words.length - 1) {
           jumpTo(wordIndex + 1)
         } else if (hasNextChapter) {
@@ -497,7 +506,7 @@ export default function Typing() {
     wordIndex,
     words.length,
     jumpTo,
-    currentWord,
+    handleSkipWord,
     dictId,
     chapterId,
     hasNextChapter,

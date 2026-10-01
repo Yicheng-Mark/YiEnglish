@@ -24,6 +24,7 @@ const resets = vi.hoisted(() => ({
   resetReadingWordBookCache: vi.fn(),
   resetCorpusWordBookCache: vi.fn(),
   resetLocalProgressCache: vi.fn(),
+  bindLocalProgressOwner: vi.fn(),
   syncErrorBookFromServer: vi.fn(),
   syncReviewCardsFromServer: vi.fn(),
   syncFavoriteWordsFromServer: vi.fn(),
@@ -52,6 +53,7 @@ vi.mock('../utils/corpusWordBook', () => ({
 }))
 vi.mock('../utils/localProgress', () => ({
   resetLocalProgressCache: resets.resetLocalProgressCache,
+  bindLocalProgressOwner: resets.bindLocalProgressOwner,
 }))
 
 // 登录/会话恢复后的服务端设置同步（B2）：mock 掉并只验证接线时机，
@@ -305,7 +307,7 @@ describe('auth:unauthorized 全局广播', () => {
 })
 
 describe('词本服务端同步接线（A4）', () => {
-  it('login 成功 → 五个词本 sync 各触发一次', async () => {
+  it('login 成功 → 五个词本 sync 各触发一次，并绑定进度属主', async () => {
     // 挂载会话检查 401（未登录；refresh 走 silentRefresh mock 已默认失败），
     // 保证 sync 计数只来自 login
     globalThis.fetch = vi
@@ -324,9 +326,11 @@ describe('词本服务端同步接线（A4）', () => {
     expect(resets.syncFavoriteWordsFromServer).toHaveBeenCalledTimes(1)
     expect(resets.syncReadingWordBookFromServer).toHaveBeenCalledTimes(1)
     expect(resets.syncCorpusWordBookFromServer).toHaveBeenCalledTimes(1)
+    // 进度属主随会话建立绑定（跨账号隔离，见 localProgress.bindLocalProgressOwner）
+    expect(resets.bindLocalProgressOwner).toHaveBeenCalledWith(USER.id)
   })
 
-  it('恢复会话成功 → 五个词本 sync 触发一次', async () => {
+  it('恢复会话成功 → 五个词本 sync 触发一次，并绑定进度属主', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(jsonResponse({ user: USER }))
     renderProvider()
     await waitFor(() => expect(getState().user).toEqual(USER))
@@ -335,6 +339,7 @@ describe('词本服务端同步接线（A4）', () => {
     expect(resets.syncFavoriteWordsFromServer).toHaveBeenCalledTimes(1)
     expect(resets.syncReadingWordBookFromServer).toHaveBeenCalledTimes(1)
     expect(resets.syncCorpusWordBookFromServer).toHaveBeenCalledTimes(1)
+    expect(resets.bindLocalProgressOwner).toHaveBeenCalledWith(USER.id)
   })
 
   it('词本 sync 失败 → 静默吞掉，不阻塞登录流程', async () => {

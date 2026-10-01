@@ -8,7 +8,8 @@ import { resetFavoriteWordsCache } from '../utils/favoriteWords'
 import { resetReadingWordBookCache } from '../utils/readingWordBook'
 import { resetCorpusWordBookCache } from '../utils/corpusWordBook'
 import { resetDictWordMapCache } from '../utils/dictWordMap'
-import { resetLocalProgressCache } from '../utils/localProgress'
+import { resetLocalProgressCache, bindLocalProgressOwner } from '../utils/localProgress'
+import { resetDictionaryCache } from '../utils/loadDictionary'
 import { syncSettingsFromServer } from '../hooks/useUserConfig'
 import { syncErrorBookFromServer } from '../utils/errorBook'
 import { syncReviewCardsFromServer } from '../utils/reviewCards'
@@ -43,6 +44,10 @@ function resetAllLocalCaches() {
   resetLocalProgressCache()
   // 词表/合并索引按登录身份下发（体验号裁剪版），登出后一并失效
   resetDictWordMapCache()
+  // 词典 JSON 同为按身份下发（体验号只拿前 5 章裁剪版），登出一并失效，
+  // 防止下一账号命中上一身份的缓存（含在途请求迟到的 epoch 守卫）。
+  // 阅读页查词 Map 构建自 word-index，已并入 resetDictWordMapCache 一并失效
+  resetDictionaryCache()
 }
 
 // 登录/会话恢复成功后，并行拉取五个词本的服务端权威数据覆盖本地缓存。
@@ -50,7 +55,11 @@ function resetAllLocalCaches() {
 // ProtectedRoute 之下，不存在「未登录本地积累 → 后登录」的场景；登出与 401
 // 时已 reset 内存态，本地残留只有上一个账号的数据，覆盖正是期望行为。
 // allSettled + 各 sync 自带 try/catch：任一失败静默，不阻塞登录流程
-function syncWordBooksFromServer() {
+function syncWordBooksFromServer(user) {
+  // 进度属主绑定：盘上 lf_progress 属于其他账号时立即清空。词本类有上面的
+  // 覆盖式下拉防串号，进度没有服务端覆盖下拉（ChapterSelect 是 max 合并），
+  // 走属主标记隔离，否则上一账号的进度会永久压进新账号的展示
+  bindLocalProgressOwner(user?.id)
   Promise.allSettled([
     syncErrorBookFromServer(),
     syncReviewCardsFromServer(),
@@ -83,7 +92,7 @@ export function AuthProvider({ children }) {
             setUser(refreshed.user)
             // 恢复会话后拉一次服务端设置（跨设备同步设置/主题），失败静默
             syncSettingsFromServer()
-            syncWordBooksFromServer()
+            syncWordBooksFromServer(refreshed.user)
             return
           }
           // 会话恢复失败的真实原因提示：不读 code 的话到期用户回到页面
@@ -97,7 +106,7 @@ export function AuthProvider({ children }) {
           const data = await res.json()
           setUser(data.user)
           syncSettingsFromServer()
-          syncWordBooksFromServer()
+          syncWordBooksFromServer(data.user)
         }
       } catch {
         // not logged in
@@ -142,7 +151,7 @@ export function AuthProvider({ children }) {
     // 登录后拉一次服务端设置（跨设备同步设置/主题），并拉取五个词本的服务端
     // 权威数据，均不阻塞登录流程
     syncSettingsFromServer()
-    syncWordBooksFromServer()
+    syncWordBooksFromServer(data.user)
     return data.user
   }, [])
 
@@ -163,7 +172,7 @@ export function AuthProvider({ children }) {
     // 本地词本缓存——否则同浏览器上一个账号留在 localStorage 的错题本/词本/进度
     // 会被 ensureCache 直接 bootstrap 给新账号（词本 key 不分账号）
     syncSettingsFromServer()
-    syncWordBooksFromServer()
+    syncWordBooksFromServer(data.user)
     return data.user
   }, [])
 
@@ -202,7 +211,7 @@ export function AuthProvider({ children }) {
       setUser(data.user)
       // 重置成功即建立新会话：与 login 同步拉服务端设置与词本，覆盖本地残留
       syncSettingsFromServer()
-      syncWordBooksFromServer()
+      syncWordBooksFromServer(data.user)
       return data.user
     },
     []
@@ -257,7 +266,7 @@ export function AuthProvider({ children }) {
     // 兑换体验码即建立访客会话：同样用服务端（空）词本覆盖本地残留，
     // 防止上一个账号的词本数据 bootstrap 进访客沙箱
     syncSettingsFromServer()
-    syncWordBooksFromServer()
+    syncWordBooksFromServer(data.user)
     return data.user
   }, [])
 

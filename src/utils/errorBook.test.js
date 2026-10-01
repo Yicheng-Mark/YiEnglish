@@ -415,3 +415,30 @@ describe('syncErrorBookFromServer · 覆盖窗口不丢在途增量（回归）'
     )
   })
 })
+
+describe('addToErrorBook · trans 空值守卫（回归）', () => {
+  // 修复前：existing 分支无条件写 existing.trans = []（trans 为 undefined 时），
+  // 无释义调用方一次误触发就清空存量释义
+  it('existing 分支 trans 为 undefined 时保留存量释义', async () => {
+    const { addToErrorBook, getErrorBook } = await import('./errorBook.js')
+    addWordToBook.mockResolvedValue({ success: true })
+
+    addToErrorBook(WORD)
+    addToErrorBook({ word: 'apple' }) // 不带释义的调用：只累计数，不动释义
+
+    const entry = getErrorBook().words.find((w) => w.name === 'apple')
+    expect(entry.wrongCount).toBe(2)
+    expect(entry.trans).toEqual(['[n] 苹果'])
+  })
+
+  it('existing 分支带新释义（数组或字符串）时正常覆盖', async () => {
+    const { addToErrorBook, getErrorBook } = await import('./errorBook.js')
+    addWordToBook.mockResolvedValue({ success: true })
+
+    addToErrorBook(WORD)
+    addToErrorBook({ ...WORD, trans: '[n] 苹果树; 苹果' })
+
+    const entry = getErrorBook().words.find((w) => w.name === 'apple')
+    expect(entry.trans).toEqual(['[n] 苹果树', '苹果'])
+  })
+})

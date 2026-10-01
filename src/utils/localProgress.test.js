@@ -35,6 +35,49 @@ async function flushDebounce() {
   await vi.advanceTimersByTimeAsync(2000)
 }
 
+describe('bindLocalProgressOwner（进度属主隔离，回归）', () => {
+  // 修复前：lf_progress 不分账号，同浏览器登出换号后上一账号的进度被
+  // ensureCache bootstrap 给新账号，且经 ChapterSelect 的 max 合并永久压不下去
+  const OWNER_KEY = 'lf_progress_owner'
+
+  it('盘上进度属于其他账号 → 绑定时视为空并落盘打标（跨账号不沿用）', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ 'cet4:0': ['a', 'b', 'c'] }))
+    localStorage.setItem(OWNER_KEY, '1')
+    const { bindLocalProgressOwner, getLocalProgress } = await import('./localProgress.js')
+
+    bindLocalProgressOwner(2)
+
+    expect(getLocalProgress('cet4')).toEqual({})
+    expect(localStorage.getItem(OWNER_KEY)).toBe('2')
+    expect(JSON.parse(localStorage.getItem(KEY))).toEqual({})
+  })
+
+  it('同账号重绑 → 原样保留（断网期间的本地进度不丢）', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ 'cet4:0': ['a'] }))
+    localStorage.setItem(OWNER_KEY, '7')
+    const { bindLocalProgressOwner, getLocalProgress } = await import('./localProgress.js')
+
+    bindLocalProgressOwner(7)
+    expect(getLocalProgress('cet4')).toEqual({ 0: 1 })
+  })
+
+  it('无标记的存量数据视为本人（升级路径），绑定时立即打标', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ 'cet4:0': ['a'] }))
+    const { bindLocalProgressOwner, getLocalProgress } = await import('./localProgress.js')
+
+    bindLocalProgressOwner(3)
+    expect(getLocalProgress('cet4')).toEqual({ 0: 1 }) // 不清空
+    expect(localStorage.getItem(OWNER_KEY)).toBe('3') // 立即打标
+  })
+
+  it('未绑定属主（如 AUTH_ENABLED=false）保持原行为：盘上数据直接可用', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ 'cet4:0': ['a'] }))
+    localStorage.setItem(OWNER_KEY, '1')
+    const { getLocalProgress } = await import('./localProgress.js')
+    expect(getLocalProgress('cet4')).toEqual({ 0: 1 })
+  })
+})
+
 describe('saveLocalProgress / getLocalProgress（未迁移路径）', () => {
   it('内存优先：防抖窗口内读取立即可见，localStorage 延迟写入', async () => {
     const { saveLocalProgress, getLocalProgress } = await import('./localProgress.js')

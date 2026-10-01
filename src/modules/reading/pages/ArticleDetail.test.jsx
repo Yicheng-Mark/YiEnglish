@@ -87,11 +87,17 @@ function lookup(word) {
   return screen.getByTestId('word-popup').textContent
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetModules()
   localStorage.clear()
   vi.clearAllMocks()
   window.scrollTo = vi.fn() // jsdom 未实现 smooth scroll，静音化
+  // 查词 Map 缓存挪到 dictWordMap.js 持有后：vi.mock 工厂（含 importOriginal 的
+  // actual 实例）不随 resetModules 重建，缓存跨用例存活会让「首次进入」直接命中
+  // 前例缓存、loadWordIndex 0 次调用。逐用例按登出语义显式清掉（工厂 spread 了
+  // actual，resetDictWordMapCache 是真实实现，与 ArticleDetail 共用同一 mock 实例）
+  const { resetDictWordMapCache } = await import('../../../utils/dictWordMap.js')
+  resetDictWordMapCache()
 })
 
 describe('ArticleDetail · 查词数据源', () => {

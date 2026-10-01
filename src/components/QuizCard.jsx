@@ -99,7 +99,8 @@ function QuizCard({ question, onAnswer, selectedOption, isCorrect }) {
           <button
             key={i}
             onClick={() => onAnswer(i)}
-            disabled={selectedOption !== null}
+            // ?? null：prop 省略（undefined）视为未作答，不落入「未传 = 已答」的禁用陷阱
+            disabled={(selectedOption ?? null) !== null}
             className={`
               w-full text-left p-4 rounded-xl border-2 transition-all duration-200
               flex items-center gap-3

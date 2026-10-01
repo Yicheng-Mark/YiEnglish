@@ -4,9 +4,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 
-const mocks = vi.hoisted(() => ({ saveLocalProgress: vi.fn() }))
-vi.mock('../utils/localProgress.js', () => ({ saveLocalProgress: mocks.saveLocalProgress }))
-
 import useTypingGestures from './useTypingGestures.js'
 
 function renderGestures(overrides = {}) {
@@ -21,9 +18,9 @@ function renderGestures(overrides = {}) {
     jumpTo: vi.fn(),
     keyboardActive: false,
     setKeyboardActive: vi.fn(),
-    currentWord: { name: 'cat' },
-    dictId: 'cet4',
-    chapterId: 2,
+    // 左滑跳词走 Typing.jsx 传入的 onSkipWord（本地进度 + 服务端缓冲双记），
+    // 手势层只负责识别滑动并回调
+    onSkipWord: vi.fn(),
     hiddenInputRef,
     ...overrides,
   }
@@ -84,18 +81,18 @@ describe('横向滑动切词', () => {
     expect(h.props.jumpTo).not.toHaveBeenCalled()
   })
 
-  it('左滑 → 保存当前词进度并 jumpTo(index+1)', () => {
+  it('左滑 → 回调 onSkipWord（与桌面 Tab 跳词同一通道）并 jumpTo(index+1)', () => {
     const h = renderGestures({ wordIndex: 1 })
     swipe(h, 0, 5, 120, 0)
-    expect(mocks.saveLocalProgress).toHaveBeenCalledWith('cet4', 2, ['cat'])
+    expect(h.props.onSkipWord).toHaveBeenCalledTimes(1)
     expect(h.props.jumpTo).toHaveBeenCalledWith(2)
   })
 
-  it('最后一个词左滑 → 不越界、不存进度', () => {
+  it('最后一个词左滑 → 不越界、不触发跳词回调', () => {
     const h = renderGestures({ wordIndex: 2, wordsLength: 3 })
     swipe(h, 0, 5, 120, 0)
     expect(h.props.jumpTo).not.toHaveBeenCalled()
-    expect(mocks.saveLocalProgress).not.toHaveBeenCalled()
+    expect(h.props.onSkipWord).not.toHaveBeenCalled()
   })
 
   it('纵向位移更大 → 不视为横滑', () => {

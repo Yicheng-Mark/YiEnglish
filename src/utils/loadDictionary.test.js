@@ -123,3 +123,39 @@ describe('loadDictionary', () => {
     await expect(loadChapter('cet4', 99)).resolves.toBeUndefined()
   })
 })
+
+describe('resetDictionaryCache（登出/切号失效，回归）', () => {
+  // 修复前：词典模块级 cache 永不随登出失效——体验号的裁剪版（前 5 章）会被
+  // 下一账号命中，或反向把全量词典喂给体验号
+  it('reset 后缓存清空，重新加载走网络', async () => {
+    fetchMock.mockResolvedValue(okResponse(makeDict()))
+    const { loadDictionary, resetDictionaryCache, getCached } = await import('./loadDictionary.js')
+
+    await loadDictionary('cet4')
+    expect(getCached('cet4')).toBeTruthy()
+
+    resetDictionaryCache()
+    expect(getCached('cet4')).toBeNull()
+
+    await loadDictionary('cet4')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('reset 后旧身份的在途请求迟到，不得写入新会话缓存（epoch 守卫）', async () => {
+    let resolveFetch
+    fetchMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve
+        })
+    )
+    const { loadDictionary, resetDictionaryCache, getCached } = await import('./loadDictionary.js')
+
+    const p = loadDictionary('cet4')
+    resetDictionaryCache() // 登出发生在 fetch 在途时
+    resolveFetch(okResponse(makeDict()))
+    await p
+
+    expect(getCached('cet4')).toBeNull() // 迟到的旧身份响应被丢弃
+  })
+})
