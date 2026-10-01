@@ -3,10 +3,11 @@
 // 修复前，未知路径（如 AI 助手下线后的存量书签 /ai-assistant）在路由表里无任何匹配，
 // 整页空白。修复后已登录兜底 Navigate 到 /word；未登录且认证开启时被 ProtectedRoute
 // 先一步弹回 /login。
-// 环境说明：套件默认 .env.test.local 设 VITE_AUTH_ENABLED=false（ProtectedRoute
-// 直接放行、/login 路由不存在）；线上空白页发生在认证开启的生产形态，故前两个
-// 用例 vi.stubEnv 开启认证后重进 App 模块再验，第三个用例钉住套件默认（auth 关闭）
-// 分支。stubEnv 只影响此后新求值的模块，afterEach 统一还原，不泄漏到其他文件。
+// 环境说明：VITE_AUTH_ENABLED 三个用例全部 vi.stubEnv 显式钉死，不依赖环境文件——
+// 本地 .env.test.local 设了 false（auth 关闭形态），但该文件 gitignored、CI 没有，
+// 依赖「套件默认」会让同一用例本地过 CI 必挂（CI 上 AUTH_ENABLED 求值为 true，
+// 未登录被 ProtectedRoute 弹回 /login）。与 AuthContext.test/useProfileStore.test
+// 的防御性钉法同源。stubEnv 只影响此后新求值的模块，afterEach 统一还原。
 // 策略：vi.mock 掉全部 lazy 页面模块（App 内 24 个 lazyRetry 动态 import）与
 // contexts/AuthContext（假 Provider + 假 useAuth，身份由 hoisted authState 控制），
 // Layout/PageLoading/ProtectedRoute/路由表本体保持真实——被测的就是真实路由结构。
@@ -125,7 +126,8 @@ describe('App · 404 兜底路由（回归：未知路径整页空白）', () =>
     expect(screen.getByText('Yi English')).toBeTruthy()
   })
 
-  it('套件默认（认证关闭）：未知深层路径同样兜底到 /word，不白屏', async () => {
+  it('认证关闭：未知深层路径同样兜底到 /word，不白屏', async () => {
+    vi.stubEnv('VITE_AUTH_ENABLED', 'false')
     authState.user = null
     authState.loading = false
     await renderAppAt('/no/such/path')
