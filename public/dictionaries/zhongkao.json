@@ -19,12 +19,11 @@
           ]
         },
         {
-          "name": "wake",
+          "name": "wake up",
           "usphone": "weɪk",
           "ukphone": "weɪk",
           "trans": [
-            "up",
-            "醒来"
+            "v. 醒来"
           ]
         },
         {
@@ -52,12 +51,11 @@
           ]
         },
         {
-          "name": "run",
+          "name": "run away",
           "usphone": "rʌn",
           "ukphone": "rʌn",
           "trans": [
-            "away",
-            "逃跑"
+            "v. 逃跑"
           ]
         },
         {
@@ -126,12 +124,11 @@
           ]
         },
         {
-          "name": "go",
+          "name": "go on",
           "usphone": "ɡoʊ",
           "ukphone": "ɡəʊ",
           "trans": [
-            "on",
-            "继续"
+            "v. 继续"
           ]
         },
         {
@@ -159,12 +156,11 @@
           ]
         },
         {
-          "name": "shut",
+          "name": "shut down",
           "usphone": "ʃʌt",
           "ukphone": "ʃʌt",
           "trans": [
-            "down",
-            "关闭"
+            "v. 关闭"
           ]
         },
         {
@@ -407,12 +403,11 @@
           ]
         },
         {
-          "name": "get",
+          "name": "get up",
           "usphone": "ɡet",
           "ukphone": "ɡet",
           "trans": [
-            "up",
-            "起床"
+            "v. 起床"
           ]
         },
         {
@@ -582,12 +577,11 @@
           ]
         },
         {
-          "name": "put",
+          "name": "put on",
           "usphone": "pʊt",
           "ukphone": "pʊt",
           "trans": [
-            "on",
-            "穿上；增重"
+            "v. 穿上；增重"
           ]
         },
         {
@@ -693,12 +687,11 @@
           ]
         },
         {
-          "name": "turn",
+          "name": "turn on",
           "usphone": "tɜːn",
           "ukphone": "tɜːn",
           "trans": [
-            "on",
-            "打开"
+            "v. 打开"
           ]
         },
         {
@@ -758,12 +751,11 @@
           ]
         },
         {
-          "name": "walk",
+          "name": "walk away",
           "usphone": "wɔːk",
           "ukphone": "wɔːk",
           "trans": [
-            "away",
-            "走开"
+            "v. 走开"
           ]
         },
         {
@@ -831,12 +823,11 @@
           ]
         },
         {
-          "name": "make",
+          "name": "make up",
           "usphone": "meɪk",
           "ukphone": "meɪk",
           "trans": [
-            "up",
-            "组成；化妆"
+            "v. 组成；化妆"
           ]
         }
       ]
@@ -975,12 +966,11 @@
           ]
         },
         {
-          "name": "rely",
+          "name": "rely on",
           "usphone": "rɪˈlaɪ",
           "ukphone": "rɪˈlaɪ",
           "trans": [
-            "on",
-            "依赖"
+            "v. 依赖"
           ]
         },
         {
@@ -1293,12 +1283,11 @@
           ]
         },
         {
-          "name": "live",
+          "name": "live on",
           "usphone": "lɪv",
           "ukphone": "lɪv",
           "trans": [
-            "on",
-            "以……为生"
+            "v. 以……为生"
           ]
         },
         {
@@ -1582,12 +1571,11 @@
           ]
         },
         {
-          "name": "take",
+          "name": "take off",
           "usphone": "teɪk",
           "ukphone": "teɪk",
           "trans": [
-            "off",
-            "起飞；脱下"
+            "v. 起飞；脱下"
           ]
         },
         {
@@ -1710,12 +1698,11 @@
           ]
         },
         {
-          "name": "end",
+          "name": "end up",
           "usphone": "end",
           "ukphone": "end",
           "trans": [
-            "up",
-            "最终成为"
+            "v. 最终成为"
           ]
         },
         {
@@ -1776,21 +1763,19 @@
           ]
         },
         {
-          "name": "come",
+          "name": "come on",
           "usphone": "kʌm",
           "ukphone": "kʌm",
           "trans": [
-            "on",
-            "快点；加油"
+            "v. 快点；加油"
           ]
         },
         {
-          "name": "eat",
+          "name": "eat up",
           "usphone": "iːt",
           "ukphone": "iːt",
           "trans": [
-            "up",
-            "吃完"
+            "v. 吃完"
           ]
         },
         {
@@ -1858,12 +1843,11 @@
           ]
         },
         {
-          "name": "focus",
+          "name": "focus on",
           "usphone": "ˈfoʊkəs",
           "ukphone": "ˈfəʊkəs",
           "trans": [
-            "on",
-            "集中于"
+            "v. 集中于"
           ]
         },
         {
@@ -1875,12 +1859,11 @@
           ]
         },
         {
-          "name": "keep",
+          "name": "keep on",
           "usphone": "kiːp",
           "ukphone": "kiːp",
           "trans": [
-            "on",
-            "继续"
+            "v. 继续"
           ]
         }
       ]
@@ -2304,12 +2287,11 @@
       "name": "第12章",
       "words": [
         {
-          "name": "mix",
+          "name": "mix up",
           "usphone": "mɪks",
           "ukphone": "mɪks",
           "trans": [
-            "up",
-            "混淆"
+            "v. 混淆"
           ]
         },
         {
@@ -2481,12 +2463,11 @@
           ]
         },
         {
-          "name": "clear",
+          "name": "clear up",
           "usphone": "klɪr(r)",
           "ukphone": "klɪə(r)",
           "trans": [
-            "up",
-            "清理；放晴"
+            "v. 清理；放晴"
           ]
         },
         {
@@ -2874,12 +2855,11 @@
           ]
         },
         {
-          "name": "think",
+          "name": "think about",
           "usphone": "θɪŋk",
           "ukphone": "θɪŋk",
           "trans": [
-            "about",
-            "考虑"
+            "v. 考虑"
           ]
         },
         {
@@ -3106,12 +3086,11 @@
           ]
         },
         {
-          "name": "add",
+          "name": "add up",
           "usphone": "æd",
           "ukphone": "æd",
           "trans": [
-            "up",
-            "加起来"
+            "v. 加起来"
           ]
         },
         {
@@ -3291,12 +3270,11 @@
           ]
         },
         {
-          "name": "dress",
+          "name": "dress up",
           "usphone": "dres",
           "ukphone": "dres",
           "trans": [
-            "up",
-            "打扮"
+            "v. 打扮"
           ]
         },
         {
@@ -3308,12 +3286,11 @@
           ]
         },
         {
-          "name": "let",
+          "name": "let down",
           "usphone": "let",
           "ukphone": "let",
           "trans": [
-            "down",
-            "使失望"
+            "v. 使失望"
           ]
         },
         {
@@ -3421,12 +3398,11 @@
           ]
         },
         {
-          "name": "pull",
+          "name": "pull down",
           "usphone": "pʊl",
           "ukphone": "pʊl",
           "trans": [
-            "down",
-            "拆毁"
+            "v. 拆毁"
           ]
         },
         {
@@ -3596,12 +3572,11 @@
           ]
         },
         {
-          "name": "back",
+          "name": "back up",
           "usphone": "bæk",
           "ukphone": "bæk",
           "trans": [
-            "up",
-            "支持"
+            "v. 支持"
           ]
         },
         {
@@ -3621,12 +3596,11 @@
           ]
         },
         {
-          "name": "give",
+          "name": "give up",
           "usphone": "ɡɪv",
           "ukphone": "ɡɪv",
           "trans": [
-            "up",
-            "放弃"
+            "v. 放弃"
           ]
         },
         {
@@ -3734,12 +3708,11 @@
           ]
         },
         {
-          "name": "tidy",
+          "name": "tidy up",
           "usphone": "ˈtaɪdi",
           "ukphone": "ˈtaɪdi",
           "trans": [
-            "up",
-            "整理"
+            "v. 整理"
           ]
         },
         {
@@ -3774,12 +3747,11 @@
           ]
         },
         {
-          "name": "find",
+          "name": "find out",
           "usphone": "faɪnd",
           "ukphone": "faɪnd",
           "trans": [
-            "out",
-            "查明"
+            "v. 查明"
           ]
         },
         {
@@ -4126,12 +4098,11 @@
           ]
         },
         {
-          "name": "call",
+          "name": "call back",
           "usphone": "kɔːl",
           "ukphone": "kɔːl",
           "trans": [
-            "back",
-            "回电话"
+            "v. 回电话"
           ]
         },
         {
@@ -4168,12 +4139,11 @@
           ]
         },
         {
-          "name": "cut",
+          "name": "cut down",
           "usphone": "kʌt",
           "ukphone": "kʌt",
           "trans": [
-            "down",
-            "砍倒"
+            "v. 砍倒"
           ]
         }
       ]
@@ -4336,12 +4306,11 @@
           ]
         },
         {
-          "name": "warm",
+          "name": "warm up",
           "usphone": "wɔːm",
           "ukphone": "wɔːm",
           "trans": [
-            "up",
-            "热身"
+            "v. 热身"
           ]
         },
         {
@@ -4519,21 +4488,19 @@
           ]
         },
         {
-          "name": "speak",
+          "name": "speak up",
           "usphone": "spiːk",
           "ukphone": "spiːk",
           "trans": [
-            "up",
-            "大声说"
+            "v. 大声说"
           ]
         },
         {
-          "name": "fill",
+          "name": "fill in",
           "usphone": "fɪl",
           "ukphone": "fɪl",
           "trans": [
-            "in",
-            "填写"
+            "v. 填写"
           ]
         },
         {
@@ -4545,12 +4512,11 @@
           ]
         },
         {
-          "name": "split",
+          "name": "split up",
           "usphone": "splɪt",
           "ukphone": "splɪt",
           "trans": [
-            "up",
-            "分裂"
+            "v. 分裂"
           ]
         },
         {
@@ -4586,12 +4552,11 @@
           ]
         },
         {
-          "name": "wipe",
+          "name": "wipe out",
           "usphone": "waɪp",
           "ukphone": "waɪp",
           "trans": [
-            "out",
-            "消灭"
+            "v. 消灭"
           ]
         }
       ]
@@ -4823,30 +4788,27 @@
           ]
         },
         {
-          "name": "clean",
+          "name": "clean up",
           "usphone": "kliːn",
           "ukphone": "kliːn",
           "trans": [
-            "up",
-            "打扫"
+            "v. 打扫"
           ]
         },
         {
-          "name": "carry",
+          "name": "carry on",
           "usphone": "ˈkæri",
           "ukphone": "ˈkæri",
           "trans": [
-            "on",
-            "继续"
+            "v. 继续"
           ]
         },
         {
-          "name": "wind",
+          "name": "wind up",
           "usphone": "wɪnd",
           "ukphone": "wɪnd",
           "trans": [
-            "up",
-            "上发条"
+            "v. 上发条"
           ]
         },
         {
@@ -4954,12 +4916,11 @@
           ]
         },
         {
-          "name": "try",
+          "name": "try on",
           "usphone": "traɪ",
           "ukphone": "traɪ",
           "trans": [
-            "on",
-            "试穿"
+            "v. 试穿"
           ]
         },
         {
@@ -5113,12 +5074,11 @@
           ]
         },
         {
-          "name": "wash",
+          "name": "wash away",
           "usphone": "wɑːʃ",
           "ukphone": "wɒʃ",
           "trans": [
-            "away",
-            "冲走"
+            "v. 冲走"
           ]
         },
         {
@@ -5187,12 +5147,11 @@
           ]
         },
         {
-          "name": "depend",
+          "name": "depend on",
           "usphone": "dɪˈpend",
           "ukphone": "dɪˈpend",
           "trans": [
-            "on",
-            "依赖"
+            "v. 依赖"
           ]
         },
         {
@@ -5354,12 +5313,11 @@
           ]
         },
         {
-          "name": "work",
+          "name": "work on",
           "usphone": "wɜːk",
           "ukphone": "wɜːk",
           "trans": [
-            "on",
-            "从事"
+            "v. 从事"
           ]
         },
         {
@@ -5411,12 +5369,11 @@
           ]
         },
         {
-          "name": "slow",
+          "name": "slow down",
           "usphone": "sloʊ",
           "ukphone": "sləʊ",
           "trans": [
-            "down",
-            "减速"
+            "v. 减速"
           ]
         },
         {
@@ -5466,12 +5423,11 @@
           ]
         },
         {
-          "name": "pass",
+          "name": "pass away",
           "usphone": "pɑːs",
           "ukphone": "pɑːs",
           "trans": [
-            "away",
-            "去世"
+            "v. 去世"
           ]
         },
         {
@@ -5555,12 +5511,11 @@
           ]
         },
         {
-          "name": "settle",
+          "name": "settle down",
           "usphone": "ˈsetl",
           "ukphone": "ˈsetl",
           "trans": [
-            "down",
-            "定居"
+            "v. 定居"
           ]
         },
         {
@@ -5621,12 +5576,11 @@
           ]
         },
         {
-          "name": "pick",
+          "name": "pick up",
           "usphone": "pɪk",
           "ukphone": "pɪk",
           "trans": [
-            "up",
-            "捡起；学会"
+            "v. 捡起；学会"
           ]
         },
         {
@@ -5757,12 +5711,11 @@
           ]
         },
         {
-          "name": "talk",
+          "name": "talk about",
           "usphone": "tɔːk",
           "ukphone": "tɔːk",
           "trans": [
-            "about",
-            "谈论"
+            "v. 谈论"
           ]
         },
         {
