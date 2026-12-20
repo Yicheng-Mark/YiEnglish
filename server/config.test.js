@@ -106,7 +106,7 @@ describe('server/config 环境解析', () => {
       DB_NAME: 'lingoforge',
       DEEPSEEK_API_KEY: '',
       DEEPSEEK_API_BASE: 'https://api.deepseek.com',
-      DEEPSEEK_MODEL: 'deepseek-chat',
+      DEEPSEEK_MODEL: 'deepseek-flash',
       FRONTEND_URL: 'http://localhost:5173',
       ALLOWED_ORIGINS: '',
       NODE_ENV: 'development',

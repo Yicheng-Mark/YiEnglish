@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   saveProgress: vi.fn(),
   removeFromErrorBook: vi.fn(),
   updateReviewCard: vi.fn(),
+  setCurrentWord: vi.fn(),
 }))
 
 vi.mock('../utils/loadDictionary.js', () => ({ loadDictionary: mocks.loadDictionary }))
@@ -90,6 +91,11 @@ vi.mock('../modules/reading/hooks/useReadingStore.js', () => ({
 }))
 vi.mock('../contexts/AuthContext.jsx', () => ({
   useAuth: () => ({ user: { id: 1, username: 'tester' } }),
+}))
+// Typing 把当前词发布到 WordContext（AI 悬浮球的词徽标/快捷提问数据源）；测试树不套
+// WordProvider，真实 useWordContext 会 throw，mock 掉并暴露 setCurrentWord 作断言点
+vi.mock('../contexts/WordContext.jsx', () => ({
+  useWordContext: () => ({ setCurrentWord: mocks.setCurrentWord }),
 }))
 
 // 组件全部换轻量 stub：WordDisplay/ResultModal/TypingToolbar 暴露断言点与交互入口
@@ -237,5 +243,29 @@ describe('Typing 页面 smoke', () => {
     fireEvent.click(screen.getByText('delete-current')) // 删除当前词 dog
     await waitFor(() => expect(screen.getByText('WORD:cat')).toBeTruthy(), WAIT_ADVANCE)
     expect(mocks.removeFromErrorBook).toHaveBeenCalledWith('dog')
+  })
+
+  it('当前词发布到 WordContext（AI 悬浮球数据源）：加载后发布首词，推进后发布下一词，卸载清空', async () => {
+    const dict = makeDict([
+      {
+        id: 0,
+        words: [
+          { name: 'cat', trans: ['猫'] },
+          { name: 'dog', trans: ['狗'] },
+        ],
+      },
+    ])
+    mocks.loadDictionary.mockResolvedValue(dict)
+    const { unmount } = renderAt('/typing/cet4/0')
+    await waitFor(() => expect(screen.getByText('WORD:cat')).toBeTruthy(), WAIT_ADVANCE)
+    expect(mocks.setCurrentWord).toHaveBeenLastCalledWith(dict.chapters[0].words[0])
+
+    typeKeys(['c', 'a', 't']) // 完成 cat → 推进到 dog
+    await waitFor(() => expect(screen.getByText('WORD:dog')).toBeTruthy(), WAIT_ADVANCE)
+    expect(mocks.setCurrentWord).toHaveBeenLastCalledWith(dict.chapters[0].words[1])
+
+    // 离开打字页：悬浮球不得残留上一个词（词徽标/快捷提问随之为空）
+    unmount()
+    expect(mocks.setCurrentWord).toHaveBeenLastCalledWith(null)
   })
 })

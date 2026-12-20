@@ -27,6 +27,7 @@ import useProgressSync from '../hooks/useProgressSync.js'
 import { saveProgress } from '../lib/api.js'
 import { saveLocalProgress } from '../utils/localProgress.js'
 import { addWordToReview, updateReviewCard } from '../utils/reviewCards.js'
+import { useWordContext } from '../contexts/WordContext.jsx'
 import useErrorTracking from '../hooks/useErrorTracking.js'
 import { useAuth } from '../contexts/AuthContext.jsx'
 
@@ -219,6 +220,12 @@ export default function Typing() {
     // 仅凭词表长度判断（保留功能词本打字中删词的语义）
     `${dictId}:${chapterId}`
   )
+  // 把当前打字词发布到 WordContext，供 AI 悬浮球读取（快捷提问/词徽标/切词清上下文）
+  const { setCurrentWord } = useWordContext()
+  useEffect(() => {
+    setCurrentWord(currentWord)
+    return () => setCurrentWord(null)
+  }, [currentWord, setCurrentWord])
   const addTypingSeconds = getReadingStoreActions().addTypingSeconds
   const typingAccumulatedRef = useRef(0)
   const lastFlushRef = useRef(0)

@@ -21,8 +21,8 @@
 
 ## 架构速览
 
-- `src/` React 前端：`pages/` 路由页（Typing / ReviewQuiz / Stats / WordBooks 等）；`modules/` 功能模块（corpus 语料视频、grammar、reading、learning-methods）；`hooks/`（useTyping / useQuiz 等）；`contexts/`（Auth）；`lib/`（api 封装）；`utils/` 纯函数工具，多数有配套 `.test.js`
-- `server/` Express 后端：根 package.json 是 `type:module`，server 自带 `{"type":"commonjs"}`——后端代码用 require。`routes/`（auth / progress / review / wordbooks / settings / demo / clientError 等，均有测试）、`middleware/`（JWT auth、rateLimit）
+- `src/` React 前端：`pages/` 路由页（Typing / ReviewQuiz / Stats / WordBooks / AIChat 等）；`modules/` 功能模块（corpus 语料视频、grammar、reading、learning-methods）；`hooks/`（useTyping / useQuiz 等）；`contexts/`（Auth / Word）；`lib/`（api 封装、chat-engine、ai-settings）；`utils/` 纯函数工具，多数有配套 `.test.js`
+- `server/` Express 后端：根 package.json 是 `type:module`，server 自带 `{"type":"commonjs"}`——后端代码用 require。`routes/`（auth / progress / review / wordbooks / chat / style / memory / settings / demo / clientError 等，均有测试）、`services/`（deepseekProxy、memoryExtractor、promptBuilder）、`middleware/`（JWT auth、rateLimit）
 - `public/dictionaries/*.json` 词库数据（按需 fetch 不进 bundle）+ `public/dictionaries/word-index.json` 全库去重合并索引（`npm run dict:index` 生成，语料/阅读/搜词的唯一数据源，加载失败回退逐册拉取）+ `src/dictionaries/meta.js` 元信息注册（含功能词本虚拟词库）；`standards/` 原始标准词表；`scripts/*.mjs` 词库维护与语料处理脚本
 - `deploy/` pm2 ecosystem（cluster `instances: 1` 单进程）、nginx.conf
 
@@ -36,7 +36,7 @@
 - **阅读**：`/read` → `modules/reading`，词形还原 `utils/wordLookup.js`；**语料**：`/listening` → `modules/corpus`，8 种字幕模式在 `components/subtitleModes/`，视频托管阿里云 OSS `videos.lingoforge.fun`（H.264 + faststart，iOS Safari 内嵌播放的前提，别改格式）
 - **语法 / 学习方法**：纯静态数据 `src/data/*.json`
 - **复习**：`/review/setup/:bookId`、`/review/quiz/:bookId`
-- **AI 助手**：已于 2026-09-11 整体归档（先于 09-04 因 DeepSeek key 无额度下线入口）。全部模块文件（前端悬浮球/页面/ai-settings/chat-engine + 后端 chat|style|memory 路由与 services）在 `D:\AI助手归档`，恢复指南见其 README.md；DB 表与 schema.sql 未动
+- **AI 助手**：`/ai-assistant` + 全局悬浮球（`components/AIAssistant`，默认隐藏，在个人中心「AI 伙伴设置」开启；体验账号 403）。前端 `lib/chat-engine.js`（SSE）→ 后端 `routes/chat|style|memory`（auth + requireFullAccount；每 IP 30/min + 每账号每日 10 次：上游失败退款，客户端自己点「停止」仍计数，所以前端切词不打断在途回复）→ `services/deepseekProxy`（key 只在服务端，不进前端）。2026-09-11 归档、2026-12-20 从 git 历史 `fa3eb2d^` 恢复并适配（归档目录 `D:\AI助手归档` 已不存在，恢复源以 git 为准）。未配 `DEEPSEEK_API_KEY` 时 `POST /api/chat` 返回 503 `AI_NOT_CONFIGURED`，其余功能不受影响；模型名以 DeepSeek 官方文档为准（2026-12 为 `deepseek-flash` / `deepseek-v4-pro`，旧名 `deepseek-chat` 已不在文档列表），显式配置的 `DEEPSEEK_MODEL` 优先于默认值。表由 `migrate_ai_assistant.sql` 建
 
 ## 数据与同步
 

@@ -1,7 +1,4 @@
-// AI 助手下线（DeepSeek key 无额度），恢复时取消注释各「AI 助手下线」标记处，
-// 并把 useState 加回本行 react import
-// 2026-09-11 模块文件已整体归档至 D:\AI助手归档，恢复时先按其 README.md 复制回仓库
-import { Suspense, useEffect } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { lazyRetry } from './utils/lazyRetry'
 import { useScrollingFlag } from './hooks/useScrollingFlag'
 import { Routes, Route, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom'
@@ -9,8 +6,8 @@ import { Toaster } from 'sonner'
 import Layout from './components/Layout'
 import PageLoading from './components/PageLoading'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
-// AI 助手下线（DeepSeek key 无额度），恢复时取消注释本行
-// import { isAIAssistantHidden } from './lib/ai-settings'
+import { WordProvider } from './contexts/WordContext'
+import { isAIAssistantHidden } from './lib/ai-settings'
 import { migrateFromLocalStorage } from './utils/idb.js'
 import { loadWordIndex } from './utils/dictWordMap.js'
 
@@ -37,9 +34,8 @@ const DemoReading = lazyRetry(() => import('./pages/demo/DemoReading'))
 const DemoCorpus = lazyRetry(() => import('./pages/demo/DemoCorpus'))
 const DemoProfile = lazyRetry(() => import('./pages/demo/DemoProfile'))
 const Admin = lazyRetry(() => import('./pages/Admin'))
-// AI 助手下线：页面与悬浮球 chunk 不再加载，恢复时取消注释
-// const AIChatPage = lazyRetry(() => import('./pages/AIChatPage'))
-// const AICircleFloat = lazyRetry(() => import('./components/AIAssistant/AICircleFloat'))
+const AIChatPage = lazyRetry(() => import('./pages/AIChatPage'))
+const AICircleFloat = lazyRetry(() => import('./components/AIAssistant/AICircleFloat'))
 
 // 预加载底部导航对应的模块 chunk，避免切换时闪"加载中"
 const moduleLoaders = [
@@ -105,31 +101,30 @@ function RegisterGuard() {
   return <Register />
 }
 
-// AI 助手下线（DeepSeek key 无额度）：悬浮球全局入口整体停用，恢复时取消注释本组件、
-// 顶部 isAIAssistantHidden / AICircleFloat 两处 import，以及路由表中 /ai-assistant 与下方 <AIAssistantGate />
-// function AIAssistantGate() {
-//   const { user } = useAuth()
-//   const location = useLocation()
-//   const [visible, setVisible] = useState(() => !isAIAssistantHidden())
-//
-//   useEffect(() => {
-//     const onChange = () => setVisible(!isAIAssistantHidden())
-//     window.addEventListener('ai-visibility-change', onChange)
-//     return () => window.removeEventListener('ai-visibility-change', onChange)
-//   }, [])
-//
-//   const p = location.pathname
-//   const onAuthPage = ['/login', '/register', '/demo', '/activate', '/recover'].some(
-//     (path) => p === path || p.startsWith(path + '/')
-//   )
-//   if (!visible || onAuthPage || user?.isTrial) return null
-//
-//   return (
-//     <Suspense fallback={null}>
-//       <AICircleFloat />
-//     </Suspense>
-//   )
-// }
+// AI 悬浮球全局入口：登录/注册/体验/激活/找回页与体验用户隐藏；显隐由个人中心开关（localStorage + 事件）控制
+function AIAssistantGate() {
+  const { user } = useAuth()
+  const location = useLocation()
+  const [visible, setVisible] = useState(() => !isAIAssistantHidden())
+
+  useEffect(() => {
+    const onChange = () => setVisible(!isAIAssistantHidden())
+    window.addEventListener('ai-visibility-change', onChange)
+    return () => window.removeEventListener('ai-visibility-change', onChange)
+  }, [])
+
+  const p = location.pathname
+  const onAuthPage = ['/login', '/register', '/demo', '/activate', '/recover'].some(
+    (path) => p === path || p.startsWith(path + '/')
+  )
+  if (!visible || onAuthPage || user?.isTrial) return null
+
+  return (
+    <Suspense fallback={null}>
+      <AICircleFloat />
+    </Suspense>
+  )
+}
 
 function App() {
   useScrollingFlag()
@@ -146,81 +141,81 @@ function App() {
 
   return (
     <AuthProvider>
-      <Navigator />
-      <WordIndexWarmer />
-      <Toaster
-        position="top-center"
-        toastOptions={{
-          style: {
-            background: 'var(--color-surface)',
-            color: 'var(--color-content)',
-            border: '1px solid var(--color-border-strong, rgba(0,0,0,0.1))',
-          },
-        }}
-      />
-      <Suspense fallback={<PageLoading />}>
-        <Routes>
-          {AUTH_ENABLED && <Route path="/login" element={<Login />} />}
-          {AUTH_ENABLED && <Route path="/register" element={<RegisterGuard />} />}
-          {AUTH_ENABLED && <Route path="/activate" element={<Activate />} />}
-          {AUTH_ENABLED && <Route path="/activate/:code" element={<Activate />} />}
-          {AUTH_ENABLED && <Route path="/recover" element={<Recover />} />}
-          {AUTH_ENABLED && <Route path="/recover/:code" element={<Recover />} />}
-          {/* Demo 路由（体验码输入 + demo 应用） */}
-          {AUTH_ENABLED && (
-            <Route path="/demo">
-              <Route index element={<Demo />} />
-              <Route element={<DemoLayout />}>
-                <Route path="home" element={<DemoWord />} />
-                <Route path="reading" element={<DemoReading />} />
-                <Route path="corpus" element={<DemoCorpus />} />
-                <Route path="profile" element={<DemoProfile />} />
+      <WordProvider>
+        <Navigator />
+        <WordIndexWarmer />
+        <Toaster
+          position="top-center"
+          toastOptions={{
+            style: {
+              background: 'var(--color-surface)',
+              color: 'var(--color-content)',
+              border: '1px solid var(--color-border-strong, rgba(0,0,0,0.1))',
+            },
+          }}
+        />
+        <Suspense fallback={<PageLoading />}>
+          <Routes>
+            {AUTH_ENABLED && <Route path="/login" element={<Login />} />}
+            {AUTH_ENABLED && <Route path="/register" element={<RegisterGuard />} />}
+            {AUTH_ENABLED && <Route path="/activate" element={<Activate />} />}
+            {AUTH_ENABLED && <Route path="/activate/:code" element={<Activate />} />}
+            {AUTH_ENABLED && <Route path="/recover" element={<Recover />} />}
+            {AUTH_ENABLED && <Route path="/recover/:code" element={<Recover />} />}
+            {/* Demo 路由（体验码输入 + demo 应用） */}
+            {AUTH_ENABLED && (
+              <Route path="/demo">
+                <Route index element={<Demo />} />
+                <Route element={<DemoLayout />}>
+                  <Route path="home" element={<DemoWord />} />
+                  <Route path="reading" element={<DemoReading />} />
+                  <Route path="corpus" element={<DemoCorpus />} />
+                  <Route path="profile" element={<DemoProfile />} />
+                </Route>
+              </Route>
+            )}
+            <Route element={<ProtectedRoute />}>
+              {/* 主应用路由 */}
+              <Route element={<Layout />}>
+                <Route path="/" element={<Navigate to="/word" replace />} />
+                <Route
+                  path="/word"
+                  element={
+                    <TrialGuard>
+                      <Home />
+                    </TrialGuard>
+                  }
+                />
+                <Route
+                  path="/wordbooks"
+                  element={
+                    <TrialGuard>
+                      <WordBooks />
+                    </TrialGuard>
+                  }
+                />
+                <Route path="/read/*" element={<ReadingModule />} />
+                <Route path="/reading/*" element={<ReadingModule />} />
+                <Route path="/listening/*" element={<CorpusModule />} />
+                <Route path="/profile" element={<PersonalCenter />} />
+                <Route path="/profile/devices" element={<Devices />} />
+                {/* 管理后台：入口仅管理员可见（PersonalCenter）；接口侧 requireAdmin 兜底，非 admin 直链得到 404 */}
+                <Route path="/admin" element={<Admin />} />
+                <Route path="/stats" element={<Stats />} />
+                <Route path="/learning-methods/*" element={<LearningMethodsModule />} />
+                <Route path="/ai-assistant" element={<AIChatPage />} />
+                <Route path="/dict/:dictId" element={<ChapterSelect />} />
+                <Route path="/typing/:dictId/:chapterId" element={<Typing />} />
+                <Route path="/review/setup/:bookId" element={<ReviewSetup />} />
+                <Route path="/review/quiz/:bookId" element={<ReviewQuiz />} />
+                {/* 404 兜底：未知路径回首页，避免整页空白 */}
+                <Route path="*" element={<Navigate to="/word" replace />} />
               </Route>
             </Route>
-          )}
-          <Route element={<ProtectedRoute />}>
-            {/* 主应用路由 */}
-            <Route element={<Layout />}>
-              <Route path="/" element={<Navigate to="/word" replace />} />
-              <Route
-                path="/word"
-                element={
-                  <TrialGuard>
-                    <Home />
-                  </TrialGuard>
-                }
-              />
-              <Route
-                path="/wordbooks"
-                element={
-                  <TrialGuard>
-                    <WordBooks />
-                  </TrialGuard>
-                }
-              />
-              <Route path="/read/*" element={<ReadingModule />} />
-              <Route path="/reading/*" element={<ReadingModule />} />
-              <Route path="/listening/*" element={<CorpusModule />} />
-              <Route path="/profile" element={<PersonalCenter />} />
-              <Route path="/profile/devices" element={<Devices />} />
-              {/* 管理后台：入口仅管理员可见（PersonalCenter）；接口侧 requireAdmin 兜底，非 admin 直链得到 404 */}
-              <Route path="/admin" element={<Admin />} />
-              <Route path="/stats" element={<Stats />} />
-              <Route path="/learning-methods/*" element={<LearningMethodsModule />} />
-              {/* AI 助手下线：/ai-assistant 路由停用，恢复时取消注释 */}
-              {/* <Route path="/ai-assistant" element={<AIChatPage />} /> */}
-              <Route path="/dict/:dictId" element={<ChapterSelect />} />
-              <Route path="/typing/:dictId/:chapterId" element={<Typing />} />
-              <Route path="/review/setup/:bookId" element={<ReviewSetup />} />
-              <Route path="/review/quiz/:bookId" element={<ReviewQuiz />} />
-              {/* 404 兜底：未知路径（含已下线的 /ai-assistant 存量书签）回首页，避免整页空白 */}
-              <Route path="*" element={<Navigate to="/word" replace />} />
-            </Route>
-          </Route>
-        </Routes>
-      </Suspense>
-      {/* AI 助手下线：悬浮球入口停用，恢复时取消注释 */}
-      {/* <AIAssistantGate /> */}
+          </Routes>
+        </Suspense>
+        <AIAssistantGate />
+      </WordProvider>
     </AuthProvider>
   )
 }

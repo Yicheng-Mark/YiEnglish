@@ -17,7 +17,9 @@ module.exports = {
   DB_NAME: process.env.DB_NAME || 'lingoforge',
   DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY || '',
   DEEPSEEK_API_BASE: process.env.DEEPSEEK_API_BASE || 'https://api.deepseek.com',
-  DEEPSEEK_MODEL: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
+  // 2026-12 核对 DeepSeek 官方文档：model 可选值为 deepseek-flash / deepseek-v4-pro，
+  // 旧默认 deepseek-chat 已不在文档列表里（显式设置 DEEPSEEK_MODEL 时以环境变量为准）
+  DEEPSEEK_MODEL: process.env.DEEPSEEK_MODEL || 'deepseek-flash',
   FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:5173',
   ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS || '',
   NODE_ENV: process.env.NODE_ENV || 'development',
